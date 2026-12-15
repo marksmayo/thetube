@@ -42,6 +42,8 @@ test('illustrative escalator runs upward from platform level into the concourse'
   const access = stationAccess(28)
   assert.equal(access.start.y, 0)
   assert.equal(access.end.y, 27)
+  assert.ok(access.start.z > 0)
+  assert.equal(access.start.z, access.end.z)
   assert.ok(access.end.x > 0)
   assert.ok(access.midpoint.distanceTo(access.start) > 0)
   assert.equal(access.angle, Math.atan2(27, 27 * Math.sqrt(3)))

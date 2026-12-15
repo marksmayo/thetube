@@ -28,10 +28,11 @@ export function platformGroups(station, lines) {
 export function stationAccess(depth) {
   const rise = Math.max(0, depth - 1)
   const run = rise * Math.sqrt(3)
+  const offset = 10.5
   return {
-    start: new T.Vector3(0, 0, 0),
-    end: new T.Vector3(run, rise, 0),
-    midpoint: new T.Vector3(run / 2, rise / 2, 0),
+    start: new T.Vector3(0, 0, offset),
+    end: new T.Vector3(run, rise, offset),
+    midpoint: new T.Vector3(run / 2, rise / 2, offset),
     angle: Math.atan2(rise, run),
   }
 }
@@ -88,7 +89,7 @@ export function stationDetail(station, lines) {
         new T.BoxGeometry(run / steps + 0.12, 0.22, 2.8),
         new T.MeshStandardMaterial({ color: 0x9eacbd, roughness: 0.72 }),
       )
-      tread.position.set(run * (t - 0.5), access.end.y * t, 4)
+      tread.position.set(run * (t - 0.5), access.end.y * t, access.start.z + 3.5)
       platform.add(tread)
     }
     for (const side of [-1, 1]) {
