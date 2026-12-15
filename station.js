@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 export function stationDetail(station, lines) {
-  const active = lines.filter(line => line.visible && station.anchors[line.index ?? 0])
+  const active = lines.filter((line) => line.visible && station.anchors[line.index ?? 0])
   const platform = new T.Group()
   active.forEach((line, index) => {
     const width = 11
@@ -28,23 +28,25 @@ export function stationDetail(station, lines) {
   )
   concourse.position.set(3, station.levels[Object.keys(station.anchors)[0]][0] + 8, 0)
   platform.add(concourse)
-  const escalatorCount = active.some(line => station.levels[line.index ?? 0][0] > 3) ? 2 : 0
-  for(let index=0;index<escalatorCount;index++){
-    const escalator=new T.Mesh(new T.BoxGeometry(36,1.2,4),new T.MeshStandardMaterial({color:0x72849a}))
-    escalator.position.set(-15,concourse.position.y/2,-5+index*10)
-    escalator.rotation.z=-Math.PI/8
+  const escalatorCount = active.some((line) => station.levels[line.index ?? 0][0] > 3) ? 2 : 0
+  for (let index = 0; index < escalatorCount; index++) {
+    const escalator = new T.Mesh(
+      new T.BoxGeometry(36, 1.2, 4),
+      new T.MeshStandardMaterial({ color: 0x72849a }),
+    )
+    escalator.position.set(-15, concourse.position.y / 2, -5 + index * 10)
+    escalator.rotation.z = -Math.PI / 8
     platform.add(escalator)
   }
-  platform.userData.platformCount=active.length
-  platform.userData.escalatorCount=escalatorCount
-  platform.userData.concourse=concourse
+  platform.userData.platformCount = active.length
+  platform.userData.escalatorCount = escalatorCount
+  platform.userData.concourse = concourse
   return platform
 }
 
 // All local dimensions in metres. Station layouts are explanatory cutaways.
 export function cutaway(station, lines) {
   const group = new T.Group()
-  const detail = stationDetail(station, lines)
   const labels = (group.userData.labels = [])
   const concrete = '#8192aa',
     tile = '#c8d3df',
@@ -124,12 +126,6 @@ export function cutaway(station, lines) {
     }
   }
 
-  const firstLine = lines[levels[0]]
-  if (firstLine) {
-    detail.position.copy(station.anchors[levels[0]])
-    group.add(detail)
-  }
-
   if (maxDepth > 3) {
     const rise = maxDepth - 1
     const run = rise * Math.sqrt(3)
@@ -167,5 +163,11 @@ export function cutaway(station, lines) {
   })
   group.clear()
   group.add(mesh)
+  const detail = stationDetail(station, lines)
+  const firstLine = lines[levels[0]]
+  if (firstLine) {
+    detail.position.copy(station.anchors[levels[0]])
+    group.add(detail)
+  }
   return group
 }

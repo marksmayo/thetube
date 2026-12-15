@@ -279,10 +279,11 @@ export function createScene(network, city, elements) {
         const meanDepth = (stations[a].levels[line.index][0] + stations[b].levels[line.index][0]) / 2
         const underground = meanDepth > 12
         if (underground && distance > 90) {
-          const tunnel = buildTunnelSection(T, distance)
+          const tunnel = buildTunnelSection(T, Math.min(42, distance * 0.7))
           tunnel.userData.line = line.index
-          tunnel.position.copy(start)
-          tunnel.quaternion.setFromUnitVectors(new V(0, 0, -1), end.clone().sub(start).normalize())
+          tunnel.userData.edge = line.graph.get(a).get(b)
+          tunnel.userData.start = 0.15
+          tunnel.userData.end = 0.85
           tunnels.add(tunnel)
         }
         const tube = new T.TubeGeometry(curve, steps, 1, 10, false)
@@ -558,8 +559,28 @@ export function createScene(network, city, elements) {
     controls.update()
     camera.updateMatrixWorld()
     const distance = controls.getDistance()
-    tunnels.visible = elements.tunnels.checked && (factor === 1 || distance < 2400)
-    for (const tunnel of tunnels.children) tunnel.visible &&= lines[tunnel.userData.line].visible
+    tunnels.visible = elements.tunnels.checked && ride.cab
+    for (const tunnel of tunnels.children) {
+      const ridingTrain = ride.id && active.find(train => train.id === ride.id)
+      const currentLine = ridingTrain?.line
+      tunnel.visible = Boolean(ride.cab && lines[tunnel.userData.line].visible && tunnel.userData.line === currentLine)
+      if (!tunnel.visible) continue
+      const trip = active.find(train => train.id === ride.id)
+      const state = trip && position(trip, seconds, lines[trip.line])
+      if (!state) {
+        tunnel.visible = false
+        continue
+      }
+      const edge = state.edge
+      if (Math.abs(edge.distance - tunnel.userData.edge.distance) > 2) {
+        tunnel.visible = false
+        continue
+      }
+      const center = edge.sample(state.progress).center
+      const tangent = edge.sample(state.progress).tangent
+      tunnel.position.copy(center)
+      tunnel.quaternion.setFromUnitVectors(new V(0, 0, -1), tangent)
+    }
     const unit = (distance * 0.67) / innerHeight
     scene.fog.density = ride.cab ? 0.001 : 0.42 / distance
     thickness.value = Math.max(model ? 0.18 : 1.45, unit * (innerWidth < 721 ? 2.55 : 3.45))
