@@ -53,7 +53,7 @@ function buildDay(data, day) {
         const key = line + '/' + stoppingPatterns[index] + '/' + start
         if (departures.has(key)) continue
         departures.add(key)
-        trips.push({ line, calls, start, end })
+        trips.push({ id: key, line, calls, start, end })
       }
     }
   }
@@ -97,6 +97,7 @@ export function predictions(rows, line, stations, now) {
       end: Date.parse(rows.at(-1).expectedArrival) / 1000 + 15,
       destination: first.destinationNaptanId,
       predicted: true,
+      id: line.id + '-' + first.vehicleId,
     })
   }
   return trains

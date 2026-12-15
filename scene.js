@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { gsap } from 'gsap'
 import { position } from './services.js'
+import { rideCamera } from './ride.js'
 import { cutaway } from './station.js'
 
 const V = T.Vector3
@@ -455,7 +456,11 @@ export function createScene(network, city, elements) {
       }
     }
   }
+  const ride = rideCamera(camera, controls)
+  let trainHits = []
+  elements.exitRide.onclick = ride.stop
   function drawTrains(active, seconds, unit) {
+    trainHits = []
     let count = 0
     for (const trip of active) {
       const line = lines[trip.line]
@@ -465,7 +470,9 @@ export function createScene(network, city, elements) {
       count++
       if (!elements.trains.checked) continue
       const { edge, progress } = state
-      if (!project(edge.sample(progress).center)) continue
+      const screen = project(edge.sample(progress).center)
+      if (!screen) continue
+      trainHits.push({ ...screen, trip })
       const width = Math.max(2.65, unit * (innerWidth < 721 ? 3.8 : 5.5))
       const length = Math.max(17.6, unit * (innerWidth < 721 ? 2.4 : 3.8))
       const cars = trip.line === 10 ? 4 : trip.line === 9 || trip.line === 1 ? 8 : 7
@@ -519,6 +526,13 @@ export function createScene(network, city, elements) {
     return count
   }
   function draw(active, seconds) {
+    if (ride.id) {
+      const trip = active.find(t => t.id === ride.id)
+      const line = trip && lines[trip.line]
+      const state = line?.visible && elements.trains.checked && position(trip, seconds, line)
+      ride.update(state ? [{ id: trip.id, ...state.edge.sample(state.progress) }] : [])
+    }
+    elements.rideBar.hidden = !ride.id
     controls.update()
     camera.updateMatrixWorld()
     const distance = controls.getDistance()
@@ -570,6 +584,7 @@ export function createScene(network, city, elements) {
     fly(new V(innerWidth > 720 ? -550 : 0, -70, -130), distance, -0.28, 0.81, duration)
   }
   function clear() {
+    ride.stop()
     if (model) {
       scene.remove(model)
       model.traverse((obj) => {
@@ -615,7 +630,8 @@ export function createScene(network, city, elements) {
   function hit(event) {
     const d = (p) =>
       Math.hypot(Math.max(0, Math.abs(event.clientX - p.x) - (p.w ?? 0)), event.clientY - p.y)
-    return targets.filter((p) => d(p) < 16).sort((a, b) => d(a) - d(b))[0]?.st
+    const train = trainHits.filter(p => d(p) < 10).sort((a,b) => d(a)-d(b))[0]
+    return train ?? targets.filter((p) => d(p) < 16).sort((a, b) => d(a) - d(b))[0]?.st
   }
   let down
   renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]))
@@ -626,9 +642,16 @@ export function createScene(network, city, elements) {
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (!down || e.button || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return
     const st = hit(e)
-    if (st) elements.onStation(st)
+    if (st?.trip) {
+      const trip = st.trip
+      animation?.kill()
+      ride.start(trip.id)
+      const destination = stations[trip.destination] ?? stations[trip.calls.at(-1)[0]]
+      elements.rideName.textContent = lines[trip.line].name + ' → ' + destination.name
+    } else if (st) elements.onStation(st)
   })
   function view(mode) {
+    ride.stop()
     const d = controls.getDistance()
     if (mode === 'home') return home()
     if (mode === 'fit')
