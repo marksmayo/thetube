@@ -459,6 +459,7 @@ export function createScene(network, city, elements) {
   const ride = rideCamera(camera, controls)
   let trainHits = []
   elements.exitRide.onclick = ride.stop
+  elements.cab.onclick = ride.toggleCab
   function drawTrains(active, seconds, unit) {
     trainHits = []
     let count = 0
@@ -468,6 +469,7 @@ export function createScene(network, city, elements) {
       const state = position(trip, seconds, line)
       if (!state) continue
       count++
+      if (ride.cab && trip.id === ride.id) continue
       if (!elements.trains.checked) continue
       const { edge, progress } = state
       const screen = project(edge.sample(progress).center)
@@ -530,14 +532,21 @@ export function createScene(network, city, elements) {
       const trip = active.find(t => t.id === ride.id)
       const line = trip && lines[trip.line]
       const state = line?.visible && elements.trains.checked && position(trip, seconds, line)
-      ride.update(state ? [{ id: trip.id, ...state.edge.sample(state.progress) }] : [])
+      if (state) {
+        const { edge, progress } = state
+        const cars = trip.line === 10 ? 4 : trip.line === 9 || trip.line === 1 ? 8 : 7
+        const front = edge.sample(progress + cars * 8.8 / edge.distance)
+        ride.update([{ id: trip.id, ...edge.sample(progress), front: front.center, frontTangent: front.tangent }])
+      } else ride.stop()
     }
     elements.rideBar.hidden = !ride.id
+    elements.cab.textContent = ride.cab ? 'Chase view' : 'Cab view'
+    elements.cab.setAttribute('aria-pressed', ride.cab)
     controls.update()
     camera.updateMatrixWorld()
     const distance = controls.getDistance()
     const unit = (distance * 0.67) / innerHeight
-    scene.fog.density = 0.42 / distance
+    scene.fog.density = ride.cab ? 0.001 : 0.42 / distance
     thickness.value = Math.max(model ? 0.18 : 1.45, unit * (innerWidth < 721 ? 2.55 : 3.45))
     for (const l of lines) l.mesh.visible = l.visible
     map.visible = elements.roads.checked && camera.position.y > map.position.y && distance > 180
