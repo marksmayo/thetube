@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { position } from './services.js'
-import { platformDirection } from './station.js'
+import { platformDirection, platformGroups } from './station.js'
 
 test('zero-length timetable legs are ignored instead of producing an unsampleable train route', () => {
   const line = { route: () => ({ distance: 0, sample: () => undefined }) }
@@ -14,4 +14,26 @@ test('platform direction follows the shared heading of curved track approaches',
   const tangent = (angle) => new T.Vector3(Math.cos(angle), 0, -Math.sin(angle))
   const direction = platformDirection([tangent(0.35), tangent(0.42)])
   assert.ok(direction.angleTo(tangent(0.385)) < 1e-8)
+})
+
+test('complex interchange platforms group shared tracks but preserve distinct levels', () => {
+  const station = {
+    anchors: {
+      0: new T.Vector3(0, 0, 0),
+      1: new T.Vector3(3, 0, 2),
+      2: new T.Vector3(-2, 0, 1),
+      3: new T.Vector3(0, -22, 0),
+    },
+    levels: { 0: [7, 0], 1: [7.5, 0], 2: [8, 0], 3: [28, -21] },
+  }
+  const lines = ['Circle', 'District', 'H&C', 'Jubilee'].map((name, index) => ({
+    name,
+    index,
+    visible: true,
+  }))
+  const groups = platformGroups(station, lines)
+  assert.deepEqual(groups.map(({ lines: members }) => members.map((line) => line.name)), [
+    ['Circle', 'District', 'H&C'],
+    ['Jubilee'],
+  ])
 })

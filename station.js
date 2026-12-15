@@ -8,6 +8,23 @@ export function platformDirection(tangents) {
   return axis.normalize()
 }
 
+export function platformGroups(station, lines) {
+  const groups = []
+  for (const line of lines) {
+    const index = line.index ?? 0
+    const anchor = station.anchors[index]
+    if (!line.visible || !anchor) continue
+    const depth = station.levels[index][0]
+    let group = groups.find((item) => item.anchor.distanceTo(anchor) < 10 && Math.abs(item.depth - depth) < 2)
+    if (!group) {
+      group = { anchor, depth, lines: [] }
+      groups.push(group)
+    }
+    group.lines.push(line)
+  }
+  return groups
+}
+
 export function stationDetail(station, lines) {
   const active = lines.filter((line) => line.visible && station.anchors[line.index ?? 0])
   const baseKey = Object.keys(station.anchors).sort(
@@ -55,20 +72,11 @@ export function cutaway(station, lines) {
   }
   let maxDepth = -Infinity
   let deep
-  const levels = Object.keys(station.anchors).sort((a, b) => station.levels[b][0] - station.levels[a][0])
-  const shared = []
-  for (const key of levels) {
-    const line = lines[key]
-    if (!line.visible) continue
-    const anchor = station.anchors[key]
-    const depth = station.levels[key][0]
-    const adjacent = shared.find(
-      (item) => item.anchor.distanceTo(anchor) < 10 && Math.abs(item.depth - depth) < 2,
-    )
-    if (adjacent) {
-      adjacent.label.text = adjacent.label.text.replace(' · ', ' / ' + line.name + ' · ')
-      continue
-    }
+  const platforms = platformGroups(station, lines).sort((a, b) => b.depth - a.depth)
+  const levels = platforms.map((platform) => String(platform.lines[0].index ?? 0))
+  for (const platform of platforms) {
+    const { anchor, depth } = platform
+    const line = platform.lines[0]
     const local = new T.Group()
     local.position.copy(anchor)
     const edges = [...line.graph.get(station.id).values()]
@@ -81,11 +89,10 @@ export function cutaway(station, lines) {
       group.userData.target = anchor
     }
     const label = {
-      text: line.name + ' · ' + Math.abs(depth) + ' m ' + (depth < 0 ? 'above' : 'deep'),
+      text: platform.lines.map((item) => item.name).join(' / ') + ' · ' + Math.abs(depth) + ' m ' + (depth < 0 ? 'above' : 'deep'),
       pos: local.localToWorld(new T.Vector3(-37, 10, -4)),
     }
     labels.push(label)
-    shared.push({ anchor, depth, label })
     if (depth > maxDepth) {
       maxDepth = depth
       deep = local
@@ -142,6 +149,10 @@ export function cutaway(station, lines) {
     labels.push({ text: 'Street level', pos: deep.localToWorld(new T.Vector3(x, maxDepth + 7, z)) })
   }
   group.updateMatrixWorld(true)
+  group.userData.platformGroups = platforms.map(({ depth, lines: members }) => ({
+    depth,
+    lines: members.map((line) => line.name),
+  }))
   const mesh = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshStandardMaterial({ roughness: 0.69 }),
