@@ -16,6 +16,13 @@ test('platform direction follows the shared heading of curved track approaches',
   assert.ok(direction.angleTo(tangent(0.385)) < 1e-8)
 })
 
+test('a branch does not pull the platform axis away from its through tracks', () => {
+  const through = new T.Vector3(0.5, 0, -Math.sqrt(0.75))
+  const branch = new T.Vector3(0.8, 0, 0.6)
+  const axis = platformDirection([through, through.clone().negate(), branch])
+  assert.ok(Math.abs(axis.dot(through)) > 0.999)
+})
+
 test('complex interchange platforms group shared tracks but preserve distinct levels', () => {
   const station = {
     anchors: {

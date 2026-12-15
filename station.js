@@ -3,6 +3,18 @@ import * as T from 'three'
 export function platformDirection(tangents) {
   const usable = tangents.filter((tangent) => tangent?.lengthSq() > 1e-8).map((tangent) => tangent.clone().normalize())
   if (!usable.length) return new T.Vector3(1, 0, 0)
+  let opposed = null
+  let alignment = 1
+  for (let i = 0; i < usable.length; i++) {
+    for (let j = i + 1; j < usable.length; j++) {
+      const dot = usable[i].dot(usable[j])
+      if (dot < alignment) {
+        alignment = dot
+        opposed = [usable[i], usable[j]]
+      }
+    }
+  }
+  if (alignment < -0.5) return opposed[0].clone().sub(opposed[1]).normalize()
   const axis = usable[0].clone()
   for (const tangent of usable.slice(1)) axis.addScaledVector(tangent, tangent.dot(usable[0]) < 0 ? -1 : 1)
   return axis.normalize()
