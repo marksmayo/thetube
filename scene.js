@@ -7,6 +7,7 @@ import { position } from './services.js'
 import { rideCamera } from './ride.js'
 import { buildTunnelSection } from './tunnel.js'
 import { cutaway } from './station.js'
+import { normalizeTrackSegment } from './network-data.js'
 
 const V = T.Vector3
 const palette = [
@@ -229,6 +230,11 @@ export function createScene(network, city, elements) {
     return mat
   }
   lines.forEach((line, index) => {
+    line.segments = line.segments.map(([from, to, points]) => [
+      from,
+      to,
+      normalizeTrackSegment(points, stations[from].pos, stations[to].pos).points,
+    ])
     Object.assign(line, {
       index,
       color: palette[index],

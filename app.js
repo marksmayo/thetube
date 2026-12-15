@@ -18,6 +18,7 @@ import {
 import { gsap } from 'gsap'
 import { createScene } from './scene.js'
 import { localTime, displayTime, service } from './services.js'
+import { auditNetworkData } from './network-data.js'
 
 const el = Object.fromEntries([...document.querySelectorAll('[id]')].map((e) => [e.id, e]))
 const search = document.querySelector('input[type=search]')
@@ -65,6 +66,12 @@ async function start() {
   const [network, city, schedule] = await Promise.all(
     ['network', 'city', 'timetable'].map(async (name) => (await fetch('/' + name + '.json')).json()),
   )
+  const quality = auditNetworkData(network)
+  const mapped = quality.segmentCount - quality.estimatedSegments
+  el.dataQuality.textContent =
+    mapped + ' of ' + quality.segmentCount + ' station links use mapped track geometry. ' +
+    quality.estimatedSegments + ' links use approximate geometry where the source track does not join station coordinates. ' +
+    quality.estimatedDepths + ' platform depths are marked approximate with ≈.'
   const { lines, stations } = network
   const scene = createScene(network, city, el)
   const timetable = service(schedule, lines, stations)
