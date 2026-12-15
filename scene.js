@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { gsap } from 'gsap'
 import { position } from './services.js'
 import { rideCamera } from './ride.js'
+import { buildTunnelSection } from './tunnel.js'
 import { cutaway } from './station.js'
 
 const V = T.Vector3
@@ -192,6 +193,8 @@ export function createScene(network, city, elements) {
   let targets = [],
     ratio = 1
   const thickness = { value: 1 }
+  const tunnels = new T.Group()
+  scene.add(tunnels)
   const networkGroup = new T.Group()
   scene.add(networkGroup)
   // Retain a legible minimum rail diameter at city scale without inflating
@@ -236,6 +239,7 @@ export function createScene(network, city, elements) {
     platformAnchors(line, stations)
   })
   function rebuild() {
+    tunnels.clear()
     for (const line of lines) {
       if (line.mesh) {
         networkGroup.remove(line.mesh)
@@ -272,6 +276,15 @@ export function createScene(network, city, elements) {
         positions.forEach((p, i) => (p.y = T.MathUtils.lerp(start.y, end.y, lengths[i] / distance)))
         const curve = new T.CatmullRomCurve3(positions)
         const steps = Math.max(12, positions.length * 2, Math.ceil(distance / 65))
+        const meanDepth = (stations[a].levels[line.index][0] + stations[b].levels[line.index][0]) / 2
+        const underground = meanDepth > 12
+        if (underground && distance > 90) {
+          const tunnel = buildTunnelSection(T, distance)
+          tunnel.userData.line = line.index
+          tunnel.position.copy(start)
+          tunnel.quaternion.setFromUnitVectors(new V(0, 0, -1), end.clone().sub(start).normalize())
+          tunnels.add(tunnel)
+        }
         const tube = new T.TubeGeometry(curve, steps, 1, 10, false)
         // Separate coincident services only at diagram scale.
         const shared = lines.filter((l) =>
@@ -545,6 +558,8 @@ export function createScene(network, city, elements) {
     controls.update()
     camera.updateMatrixWorld()
     const distance = controls.getDistance()
+    tunnels.visible = elements.tunnels.checked && (factor === 1 || distance < 2400)
+    for (const tunnel of tunnels.children) tunnel.visible &&= lines[tunnel.userData.line].visible
     const unit = (distance * 0.67) / innerHeight
     scene.fog.density = ride.cab ? 0.001 : 0.42 / distance
     thickness.value = Math.max(model ? 0.18 : 1.45, unit * (innerWidth < 721 ? 2.55 : 3.45))
