@@ -1,5 +1,13 @@
 import * as T from 'three'
 
+export function platformDirection(tangents) {
+  const usable = tangents.filter((tangent) => tangent?.lengthSq() > 1e-8).map((tangent) => tangent.clone().normalize())
+  if (!usable.length) return new T.Vector3(1, 0, 0)
+  const axis = usable[0].clone()
+  for (const tangent of usable.slice(1)) axis.addScaledVector(tangent, tangent.dot(usable[0]) < 0 ? -1 : 1)
+  return axis.normalize()
+}
+
 export function stationDetail(station, lines) {
   const active = lines.filter((line) => line.visible && station.anchors[line.index ?? 0])
   const baseKey = Object.keys(station.anchors).sort(
@@ -64,8 +72,7 @@ export function cutaway(station, lines) {
     const local = new T.Group()
     local.position.copy(anchor)
     const edges = [...line.graph.get(station.id).values()]
-    const direction = edges[0].sample(0.015).center.sub(anchor).normalize()
-    if (edges[1]) direction.sub(edges[1].sample(0.015).center.sub(anchor).normalize())
+    const direction = platformDirection(edges.map((edge) => edge.sample(0).tangent))
     local.rotation.y = Math.atan2(-direction.z, direction.x)
     if (Math.cos(local.rotation.y) < 0) local.rotation.y += Math.PI
     group.add(local)
