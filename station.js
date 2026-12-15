@@ -118,14 +118,13 @@ export function cutaway(station, lines) {
     box(deep, -run / 2 - 3, 0.8, 13, 7, 0.48, 12, concrete)
     for (let i = 0; i < steps; i++) {
       const t = (i + 0.5) / steps
-      box(deep, run * (t - 0.5), 0.83 + rise * t, z, run / steps, 0.36, 5.6, steel)
-      box(deep, run * (t - 0.5) - (run / steps) * 0.46, 1.02 + rise * t, z, 0.05, 0.025, 5.6, '#ffcf57')
+      box(deep, run * (t - 0.5), 0.83 + rise * t, z, run / steps, 0.24, 3.2, steel)
+      box(deep, run * (t - 0.5) - (run / steps) * 0.46, 0.96 + rise * t, z, 0.05, 0.025, 3.2, '#ffcf57')
     }
-    for (const shift of [-2.9, 0, 2.9]) {
-      box(deep, 0, 1 + rise / 2, z + shift, rise * 2, 1.65, 0.25, tile, Math.PI / 6)
-      box(deep, 0, 1.97 + rise / 2, z + shift, rise * 2, 0.2, 0.32, navy, Math.PI / 6)
+    for (const side of [-1, 1]) {
+      box(deep, 0, 1 + rise / 2, z + side * 1.9, run * 1.05, 0.16, 0.16, steel, Math.PI / 6)
+      box(deep, 0, 1.95 + rise / 2, z + side * 1.9, run * 1.05, 0.12, 0.12, navy, Math.PI / 6)
     }
-    box(deep, 0, rise / 2 + 0.2, z, rise * 2, 0.5, 6, navy, Math.PI / 6)
     const x = run / 2 + 7
     box(deep, x, maxDepth - 0.36, z, 14, 0.66, 12, concrete)
     for (const dx of [-6.5, 6.5])
