@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { position } from './services.js'
-import { platformDirection, platformGroups } from './station.js'
+import { platformDirection, platformGroups, stationAccess } from './station.js'
 
 test('zero-length timetable legs are ignored instead of producing an unsampleable train route', () => {
   const line = { route: () => ({ distance: 0, sample: () => undefined }) }
@@ -36,4 +36,13 @@ test('complex interchange platforms group shared tracks but preserve distinct le
     ['Circle', 'District', 'H&C'],
     ['Jubilee'],
   ])
+})
+
+test('illustrative escalator runs upward from platform level into the concourse', () => {
+  const access = stationAccess(28)
+  assert.equal(access.start.y, 0)
+  assert.equal(access.end.y, 27)
+  assert.ok(access.end.x > 0)
+  assert.ok(access.midpoint.distanceTo(access.start) > 0)
+  assert.equal(access.angle, Math.atan2(27, 27 * Math.sqrt(3)))
 })

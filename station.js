@@ -25,6 +25,17 @@ export function platformGroups(station, lines) {
   return groups
 }
 
+export function stationAccess(depth) {
+  const rise = Math.max(0, depth - 1)
+  const run = rise * Math.sqrt(3)
+  return {
+    start: new T.Vector3(0, 0, 0),
+    end: new T.Vector3(run, rise, 0),
+    midpoint: new T.Vector3(run / 2, rise / 2, 0),
+    angle: Math.atan2(rise, run),
+  }
+}
+
 export function stationDetail(station, lines) {
   const active = lines.filter((line) => line.visible && station.anchors[line.index ?? 0])
   const baseKey = Object.keys(station.anchors).sort(
@@ -33,23 +44,31 @@ export function stationDetail(station, lines) {
   const baseAnchor = station.anchors[baseKey]
   const platform = new T.Group()
   const concourse = new T.Group()
-  concourse.position.set(0, station.levels[baseKey][0] - 1, 0)
+  const depth = Math.max(...active.map((line) => station.levels[line.index ?? 0][0]))
+  const access = stationAccess(depth)
+  concourse.position.copy(access.end).add(new T.Vector3(0, -1, 0))
+  const hall = new T.Mesh(
+    new T.BoxGeometry(22, 0.7, 16),
+    new T.MeshStandardMaterial({ color: 0x8192aa, roughness: 0.72 }),
+  )
+  hall.position.copy(concourse.position)
+  concourse.add(hall)
   platform.add(concourse)
-  const escalatorCount = active.some((line) => station.levels[line.index ?? 0][0] > 3) ? 1 : 0
-  for (let index = 0; index < escalatorCount; index++) {
-    const depth = Math.max(...active.map((line) => station.levels[line.index ?? 0][0]))
-    const run = Math.max(8, depth * 0.7)
+  const escalatorCount = depth > 3 ? 1 : 0
+  if (escalatorCount) {
+    const run = access.start.distanceTo(access.end)
     const escalator = new T.Mesh(
       new T.BoxGeometry(run, 0.8, 2.6),
       new T.MeshStandardMaterial({ color: 0x72849a }),
     )
-    escalator.position.set(-run / 2, -depth / 2, 0)
-    escalator.rotation.z = Math.atan2(depth, run)
+    escalator.position.copy(access.midpoint)
+    escalator.rotation.z = access.angle
     platform.add(escalator)
   }
   platform.userData.platformCount = active.length
   platform.userData.escalatorCount = escalatorCount
   platform.userData.concourse = concourse
+  platform.userData.accessPath = access
   return platform
 }
 
@@ -124,31 +143,12 @@ export function cutaway(station, lines) {
     }
   }
 
-  if (maxDepth > 3) {
-    const rise = maxDepth - 1
-    const run = rise * Math.sqrt(3)
-    const z = 16
-    const steps = Math.ceil(rise / 0.22)
-    box(deep, -run / 2 - 3, 0.8, 13, 7, 0.48, 12, concrete)
-    for (let i = 0; i < steps; i++) {
-      const t = (i + 0.5) / steps
-      box(deep, run * (t - 0.5), 0.83 + rise * t, z, run / steps, 0.24, 3.2, steel)
-      box(deep, run * (t - 0.5) - (run / steps) * 0.46, 0.96 + rise * t, z, 0.05, 0.025, 3.2, '#ffcf57')
-    }
-    for (const side of [-1, 1]) {
-      box(deep, 0, 1 + rise / 2, z + side * 1.9, run * 1.05, 0.16, 0.16, steel, Math.PI / 6)
-      box(deep, 0, 1.95 + rise / 2, z + side * 1.9, run * 1.05, 0.12, 0.12, navy, Math.PI / 6)
-    }
-    const x = run / 2 + 7
-    box(deep, x, maxDepth - 0.36, z, 14, 0.66, 12, concrete)
-    for (const dx of [-6.5, 6.5])
-      for (const dz of [-5.5, 5.5]) box(deep, x + dx, maxDepth + 2, z + dz, 0.45, 4, 0.45, navy)
-    box(deep, x, maxDepth + 4, z, 15, 0.5, 13, tile)
-    box(deep, x, maxDepth + 3.7, z, 15, 0.5, 13, '#176bae')
-    for (let j = -3; j <= 3; j += 1.5) box(deep, x + 2, maxDepth + 0.56, z + j, 0.86, 1.1, 0.38, steel)
-    labels.push({ text: 'Street level', pos: deep.localToWorld(new T.Vector3(x, maxDepth + 7, z)) })
-  }
   group.updateMatrixWorld(true)
+  if (maxDepth > 3)
+    labels.push({
+      text: 'Street level',
+      pos: deep.localToWorld(stationAccess(maxDepth).end.clone().add(new T.Vector3(0, 8, 0))),
+    })
   group.userData.platformGroups = platforms.map(({ depth, lines: members }) => ({
     depth,
     lines: members.map((line) => line.name),
