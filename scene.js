@@ -276,16 +276,6 @@ export function createScene(network, city, elements) {
         positions.forEach((p, i) => (p.y = T.MathUtils.lerp(start.y, end.y, lengths[i] / distance)))
         const curve = new T.CatmullRomCurve3(positions)
         const steps = Math.max(12, positions.length * 2, Math.ceil(distance / 65))
-        const meanDepth = (stations[a].levels[line.index][0] + stations[b].levels[line.index][0]) / 2
-        const underground = meanDepth > 12
-        if (underground && distance > 90) {
-          const tunnel = buildTunnelSection(T, Math.min(42, distance * 0.7))
-          tunnel.userData.line = line.index
-          tunnel.userData.edge = line.graph.get(a).get(b)
-          tunnel.userData.start = 0.15
-          tunnel.userData.end = 0.85
-          tunnels.add(tunnel)
-        }
         const tube = new T.TubeGeometry(curve, steps, 1, 10, false)
         // Separate coincident services only at diagram scale.
         const shared = lines.filter((l) =>
@@ -326,6 +316,13 @@ export function createScene(network, city, elements) {
         }
         insert(a, b, false)
         insert(b, a, true)
+        const meanDepth = (stations[a].levels[line.index][0] + stations[b].levels[line.index][0]) / 2
+        if (meanDepth > 12 && distance > 90) {
+          const tunnel = buildTunnelSection(T, Math.min(42, distance * 0.7))
+          tunnel.userData.line = line.index
+          tunnel.userData.edge = line.graph.get(a).get(b)
+          tunnels.add(tunnel)
+        }
       }
       line.mesh = new T.Mesh(mergeGeometries(geometries), line.material)
       line.mesh.add(new T.Mesh(line.mesh.geometry, line.halo))
