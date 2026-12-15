@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Tube Atlas · London Underground</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main id="world" aria-label="Interactive London Underground map"></main>
+    <canvas id="labels"></canvas>
+    <div id="shade"></div>
+    <header>
+      <div class="logo">
+        <svg
+          width="46"
+          height="46"
+          viewBox="0 0 46 46"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3.6"
+        >
+          <circle cx="23" cy="23" r="19.5" stroke-dasharray="111 12" transform="rotate(-28 23 23)" />
+          <circle cx="23" cy="23" r="12.7" stroke-dasharray="69 11" transform="rotate(154 23 23)" />
+          <circle cx="23" cy="23" r="5.8" fill="currentColor" stroke="none" />
+        </svg>
+        <div>Tube Atlas<small>London Underground</small></div>
+      </div>
+      <div class="status">
+        <div id="summary"><i></i><span id="count">Loading services</span></div>
+        <div id="local"><strong id="clock"></strong><span>London</span></div>
+        <button id="help" title="About this map" data-icon="info"></button>
+        <button id="full" title="Toggle fullscreen" data-icon="full"></button>
+      </div>
+    </header>
+
+    <section id="sidebar">
+      <div id="find" class="glass">
+        <div class="search">
+          <span data-icon="search"></span
+          ><input
+            type="search"
+            placeholder="Search stations"
+            aria-label="Search stations"
+            autocomplete="off"
+          /><kbd>/</kbd>
+        </div>
+        <div id="results" hidden></div>
+      </div>
+      <div id="linePanel" class="glass">
+        <div class="row heading">
+          <button id="collapse" aria-expanded="true">Tube lines <span data-icon="down"></span></button
+          ><button id="showAll">Hide all</button>
+        </div>
+        <div id="lines"></div>
+      </div>
+      <section id="detail" class="glass" hidden></section>
+    </section>
+    <div id="tools">
+      <div id="views" class="glass">
+        <button id="flat">2D</button><button id="orbit" class="active">3D</button>
+      </div>
+      <button id="layers" title="Map layers" data-icon="layers" class="glass"></button>
+      <section id="settings" class="glass" hidden>
+        <div class="heading row">
+          Map layers<button title="Close layers" id="closeLayers" data-icon="close"></button>
+        </div>
+        <label>Station names<input id="names" type="checkbox" checked /></label>
+        <label>Trains<input id="trains" type="checkbox" checked /></label>
+        <label>City map<input id="roads" type="checkbox" checked /></label>
+        <label
+          >Depth scale<select id="depth">
+            <option value="1">1× True scale</option>
+            <option value="5">5×</option>
+            <option value="12" selected>12×</option>
+            <option value="25">25×</option>
+          </select></label
+        >
+      </section>
+    </div>
+    <div id="nav">
+      <button class="glass" title="Face north" id="north">
+        <b>N</b
+        ><svg viewBox="0 0 24 28">
+          <path fill="#fa655d" d="M12 0 20 14 12 11 4 14Z" />
+          <path fill="#dbe5f5" d="M12 28 20 14 12 11 4 14Z" />
+        </svg>
+      </button>
+      <div class="glass stack">
+        <button title="Zoom in" data-icon="plus" id="plus"></button
+        ><button title="Zoom out" data-icon="minus" id="minus"></button>
+      </div>
+      <button title="Reset view" data-icon="home" id="home" class="glass"></button>
+      <button title="Fit whole network" data-icon="fit" id="fit" class="glass"></button>
+    </div>
+    <div id="transport" class="glass">
+      <button id="play" title="Pause" data-icon="pause"></button>
+      <button id="speed" title="Playback speed">1×</button>
+      <div id="time">
+        <strong id="simClock">--:--</strong
+        ><input type="range" min="0" max="86399" step="1" id="scrub" aria-label="Time of day" />
+      </div>
+      <button id="now" title="Return to current London time"><i></i>Live</button>
+    </div>
+    <footer>
+      <div><span id="scale"></span><span id="factor">Depth 12×</span></div>
+      <span id="gestures"
+        >Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom</span
+      ><button id="credit">TfL Open Data · © OpenStreetMap contributors</button>
+    </footer>
+    <dialog>
+      <button data-icon="close" id="dismiss" title="Close"></button>
+      <h2>About Tube Atlas</h2>
+      <p>
+        Explore 11 lines and 272 stations. Select a station to see its platforms and upcoming trains.
+        Click a line name to isolate it, or use the eye to toggle visibility.
+      </p>
+      <p>
+        Drag to orbit, right-drag to pan and scroll to zoom. On touchscreens, drag with one finger to
+        rotate and two to pan or pinch. Choose 2D for a north-up map.
+      </p>
+      <h3>Train movements</h3>
+      <p id="feed"></p>
+      <p>
+        Train locations are interpolated between stops. The time slider uses published London schedules,
+        including service calendars and overnight journeys. Playback follows London local time.
+      </p>
+      <h3>Geometry and scale</h3>
+      <p>
+        Track lengths follow mapped centrelines. Heights interpolate between line-specific station
+        levels. Depth is exaggerated by default. Choose 1× in Map layers for true vertical scale. Station
+        interiors, access routes and train models are illustrative. Symbols enlarge with distance.
+      </p>
+      <p>
+        Powered by
+        <a href="https://tfl.gov.uk/info-for/open-data-users/" target="_blank">TfL Open Data</a>.
+        Timetables via <a href="https://data.bus-data.dft.gov.uk/" target="_blank">BODS</a>. Platform
+        data via <a href="https://www.metroxray.com/london/stations/" target="_blank">MetroXray</a> (TfL
+        FOI-0493-2223).
+      </p>
+      <p>
+        ©
+        <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a>
+        (ODbL). Track paths via
+        <a href="https://github.com/oobrien/vis/tree/master/tubecreature" target="_blank"
+          >Oliver O’Brien</a
+        >. Map data via <a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> and
+        OpenMapTiles.
+      </p>
+    </dialog>
+    <div id="loading">Mapping the Underground…</div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
