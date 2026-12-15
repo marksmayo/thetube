@@ -6,45 +6,20 @@ export function stationDetail(station, lines) {
     (a, b) => station.levels[b][0] - station.levels[a][0],
   )[0]
   const baseAnchor = station.anchors[baseKey]
-  const baseDepth = station.levels[baseKey][0]
   const platform = new T.Group()
-  active.forEach((line, index) => {
-    const width = 11
-    const length = 112
-    const z = index * 17
-    const deck = new T.Mesh(
-      new T.BoxGeometry(length, 0.65, width),
-      new T.MeshStandardMaterial({ color: 0x8998aa, roughness: 0.78 }),
-    )
-    const key = String(line.index ?? 0)
-    const level = station.anchors[key].y - baseAnchor.y
-    deck.position.set(0, level + 1, z)
-    platform.add(deck)
-    for (const side of [-1, 1]) {
-      const track = new T.Mesh(
-        new T.BoxGeometry(length, 0.45, 4),
-        new T.MeshStandardMaterial({ color: 0x19263a }),
-      )
-      track.position.set(0, level, z + side * 7.5)
-      platform.add(track)
-    }
-  })
-  const concourse = new T.Mesh(
-    new T.BoxGeometry(18, 0.7, Math.max(18, active.length * 15)),
-    new T.MeshStandardMaterial({ color: 0x176bae, roughness: 0.65 }),
-  )
-  concourse.position.set(3, baseDepth - 2, 0)
+  const concourse = new T.Group()
+  concourse.position.set(0, station.levels[baseKey][0] - 1, 0)
   platform.add(concourse)
-  const escalatorCount = active.some((line) => station.levels[line.index ?? 0][0] > 3) ? 2 : 0
+  const escalatorCount = active.some((line) => station.levels[line.index ?? 0][0] > 3) ? 1 : 0
   for (let index = 0; index < escalatorCount; index++) {
+    const depth = Math.max(...active.map((line) => station.levels[line.index ?? 0][0]))
+    const run = Math.max(8, depth * 0.7)
     const escalator = new T.Mesh(
-      new T.BoxGeometry(36, 1.2, 4),
+      new T.BoxGeometry(run, 0.8, 2.6),
       new T.MeshStandardMaterial({ color: 0x72849a }),
     )
-    const line = active[index % active.length]
-    const level = station.anchors[String(line.index ?? 0)].y - baseAnchor.y
-    escalator.position.set(-12, (concourse.position.y + level) / 2, -4 + index * 8)
-    escalator.rotation.z = -Math.PI / 8
+    escalator.position.set(-run / 2, -depth / 2, 0)
+    escalator.rotation.z = Math.atan2(depth, run)
     platform.add(escalator)
   }
   platform.userData.platformCount = active.length
