@@ -1,8 +1,50 @@
 import * as T from 'three'
 
+export function stationDetail(station, lines) {
+  const active = lines.filter(line => line.visible && station.anchors[line.index ?? 0])
+  const platform = new T.Group()
+  active.forEach((line, index) => {
+    const width = 11
+    const length = 112
+    const z = index * 17
+    const deck = new T.Mesh(
+      new T.BoxGeometry(length, 0.65, width),
+      new T.MeshStandardMaterial({ color: 0x8998aa, roughness: 0.78 }),
+    )
+    deck.position.set(0, 1, z)
+    platform.add(deck)
+    for (const side of [-1, 1]) {
+      const track = new T.Mesh(
+        new T.BoxGeometry(length, 0.45, 4),
+        new T.MeshStandardMaterial({ color: 0x19263a }),
+      )
+      track.position.set(0, 0, z + side * 7.5)
+      platform.add(track)
+    }
+  })
+  const concourse = new T.Mesh(
+    new T.BoxGeometry(25, 1, Math.max(24, active.length * 17)),
+    new T.MeshStandardMaterial({ color: 0x176bae, roughness: 0.65 }),
+  )
+  concourse.position.set(3, station.levels[Object.keys(station.anchors)[0]][0] + 8, 0)
+  platform.add(concourse)
+  const escalatorCount = active.some(line => station.levels[line.index ?? 0][0] > 3) ? 2 : 0
+  for(let index=0;index<escalatorCount;index++){
+    const escalator=new T.Mesh(new T.BoxGeometry(36,1.2,4),new T.MeshStandardMaterial({color:0x72849a}))
+    escalator.position.set(-15,concourse.position.y/2,-5+index*10)
+    escalator.rotation.z=-Math.PI/8
+    platform.add(escalator)
+  }
+  platform.userData.platformCount=active.length
+  platform.userData.escalatorCount=escalatorCount
+  platform.userData.concourse=concourse
+  return platform
+}
+
 // All local dimensions in metres. Station layouts are explanatory cutaways.
 export function cutaway(station, lines) {
   const group = new T.Group()
+  const detail = stationDetail(station, lines)
   const labels = (group.userData.labels = [])
   const concrete = '#8192aa',
     tile = '#c8d3df',
@@ -80,6 +122,12 @@ export function cutaway(station, lines) {
         box(local, x + 5, 3, side * 8.56, 2.9, 0.35, 0.15, '#15386b')
       }
     }
+  }
+
+  const firstLine = lines[levels[0]]
+  if (firstLine) {
+    detail.position.copy(station.anchors[levels[0]])
+    group.add(detail)
   }
 
   if (maxDepth > 3) {
