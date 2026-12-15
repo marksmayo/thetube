@@ -20,5 +20,7 @@ test('station model includes a distinct platform hall, concourse and access esca
   const result = stationDetail(station, [line])
   assert.ok(result.userData.platformCount > 0)
   assert.ok(result.userData.escalatorCount > 0)
+  assert.ok(result.userData.stairCount > 0)
   assert.ok(result.userData.concourse)
+  assert.ok(result.userData.concourse.children.length > 0)
 })

@@ -53,8 +53,24 @@ export function stationDetail(station, lines) {
   )
   hall.position.copy(concourse.position)
   concourse.add(hall)
+  const roof = new T.Mesh(
+    new T.BoxGeometry(20, 0.55, 15),
+    new T.MeshStandardMaterial({ color: 0x176bae, roughness: 0.64 }),
+  )
+  roof.position.copy(access.end).add(new T.Vector3(0, 4, 0))
+  platform.add(roof)
+  for (const dx of [-9, 9])
+    for (const dz of [-6.5, 6.5]) {
+      const column = new T.Mesh(
+        new T.BoxGeometry(0.5, 4, 0.5),
+        new T.MeshStandardMaterial({ color: 0x18273c }),
+      )
+      column.position.copy(access.end).add(new T.Vector3(dx, 1.5, dz))
+      platform.add(column)
+    }
   platform.add(concourse)
   const escalatorCount = depth > 3 ? 1 : 0
+  let stairCount = 0
   if (escalatorCount) {
     const run = access.start.distanceTo(access.end)
     const escalator = new T.Mesh(
@@ -64,9 +80,30 @@ export function stationDetail(station, lines) {
     escalator.position.copy(access.midpoint)
     escalator.rotation.z = access.angle
     platform.add(escalator)
+    const steps = Math.ceil(access.end.y / 0.3)
+    stairCount = steps
+    for (let index = 0; index < steps; index++) {
+      const t = (index + 0.5) / steps
+      const tread = new T.Mesh(
+        new T.BoxGeometry(run / steps + 0.12, 0.22, 2.8),
+        new T.MeshStandardMaterial({ color: 0x9eacbd, roughness: 0.72 }),
+      )
+      tread.position.set(run * (t - 0.5), access.end.y * t, 4)
+      platform.add(tread)
+    }
+    for (const side of [-1, 1]) {
+      const rail = new T.Mesh(
+        new T.BoxGeometry(run * 1.02, 0.18, 0.18),
+        new T.MeshStandardMaterial({ color: 0x536780, metalness: 0.45, roughness: 0.4 }),
+      )
+      rail.position.copy(access.midpoint).add(new T.Vector3(0, 2.2, side * 2))
+      rail.rotation.z = access.angle
+      platform.add(rail)
+    }
   }
   platform.userData.platformCount = active.length
   platform.userData.escalatorCount = escalatorCount
+  platform.userData.stairCount = stairCount
   platform.userData.concourse = concourse
   platform.userData.accessPath = access
   return platform
