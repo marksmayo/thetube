@@ -483,16 +483,20 @@ export function createScene(network, city, elements) {
       if (ride.cab && trip.id === ride.id) continue
       if (!elements.trains.checked) continue
       const { edge, progress } = state
-      const screen = project(edge.sample(progress).center)
+      const head = edge.sample(progress)
+      if (!head?.center || !head?.tangent || !Number.isFinite(edge.distance) || edge.distance <= 0) continue
+      const screen = project(head.center)
       if (!screen) continue
       trainHits.push({ ...screen, trip })
       const width = Math.max(2.65, unit * (innerWidth < 721 ? 3.8 : 5.5))
       const length = Math.max(17.6, unit * (innerWidth < 721 ? 2.4 : 3.8))
       const cars = trip.line === 10 ? 4 : trip.line === 9 || trip.line === 1 ? 8 : 7
       for (let j = 0; j < cars; j++) {
-        const { center, tangent } = edge.sample(
+        const sampled = edge.sample(
           progress + (((cars - 1) / 2 - j) * length) / edge.distance,
         )
+        if (!sampled?.center || !sampled?.tangent) continue
+        const { center, tangent } = sampled
         const offset = Math.max(2.5, unit * 1.22)
         center.x -= tangent.z * offset
         center.z += tangent.x * offset

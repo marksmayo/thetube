@@ -184,6 +184,7 @@ export function position(trip, seconds, line) {
   while (i < calls.length - 1 && elapsed > calls[i][1]) i++
   const [from, arr, dep] = calls[i - 1]
   const [to, end] = calls[i]
+  if (from === to) return
   const start = Math.max(dep, arr + Math.min(16, (end - arr) * 0.24))
   const edge = line.route(from, to)
   if (!edge) return
