@@ -132,6 +132,38 @@ test('station model includes a distinct platform hall, concourse and access esca
   assert.ok(result.userData.concourse.children.length > 0)
 })
 
+test('station access and facility layout rotate to follow its actual platform heading', () => {
+  const heading = new T.Vector3(0.6, 0, 0.8).normalize()
+  const station = { id: 'angled', name: 'Angled', anchors: { 0: new T.Vector3() }, levels: { 0: [18, 0, false] } }
+  const line = { name: 'Jubilee', index: 0, color: '#a50068', visible: true,
+    graph: new Map([['angled', new Map([
+      ['one', { sample: () => ({ tangent: heading.clone() }) }],
+      ['two', { sample: () => ({ tangent: heading.clone().negate() }) }],
+    ])]]) }
+  const model = stationDetail(station, [line])
+  const expected = Math.atan2(-heading.z, heading.x)
+  assert.ok(Math.abs(model.rotation.y - expected) < 1e-9)
+})
+
+test('Waterloo style multilevel stations connect every platform to the shared passenger passage', () => {
+  const station = {
+    id: 'waterloo', name: 'Waterloo', anchors: {
+      0: new T.Vector3(0, -10, 0), 1: new T.Vector3(0, -20, 0),
+    }, levels: { 0: [12, -10, false], 1: [22, -20, false] },
+  }
+  const line = (index, name, tangent) => ({ index, name, color: '#ffffff', visible: true,
+    graph: new Map([['waterloo', new Map([['next', { sample: () => ({ tangent }) }]])]]) })
+  const model = stationDetail(station, [line(0, 'Bakerloo', new T.Vector3(1, 0, 0)), line(1, 'Jubilee', new T.Vector3(1, 0, 0))])
+  const routes = model.userData.walkwayRoutes
+  assert.equal(routes.length, 2)
+  assert.deepEqual(routes.map((route) => route.line), ['Bakerloo', 'Jubilee'])
+  for (const route of routes) {
+    assert.ok(route.platform.distanceTo(route.passage) > 0)
+    assert.equal(route.estimated, true)
+    assert.ok(route.passage.distanceTo(route.access) < 1e-8)
+  }
+})
+
 test('mapped station interior renders sourced room, passage, stairs, lift, gate and entrance geometry', () => {
   const station = {
     name: 'Example',
@@ -168,16 +200,24 @@ test('cutaway includes mapped corridors even when no room outline is mapped', ()
   assert.equal(model.children.find((child) => child.userData.mapped).userData.featureCounts.corridor, 1)
 })
 
-test('Canary Wharf style twin tracks remain inside their platforms with a clear track edge', () => {
-  const layout = platformLayout(3.4, 0.75, 5, 2.7)
-  assert.deepEqual(layout.trackCenters, [-1.7, 1.7])
-  assert.deepEqual(layout.platformCenters, [-6.3, 6.3])
-  for (let i = 0; i < 2; i++) {
-    const side = i === 0 ? -1 : 1
-    const railOuterEdge = layout.trackCenters[i] + side * (layout.trackWidth / 2)
-    const platformInnerEdge = layout.platformCenters[i] - side * (layout.platformWidth / 2)
-    assert.ok(Math.abs(Math.abs(platformInnerEdge - railOuterEdge) - layout.clearance) < 1e-9)
+test('Canary Wharf models one island platform between the Jubilee tracks', () => {
+  const layout = platformLayout(10, 0.65, 6, 2.7, true)
+  assert.deepEqual(layout.trackCenters, [-5, 5])
+  assert.deepEqual(layout.platformCenters, [0])
+  assert.equal(layout.island, true)
+  for (const side of [-1, 1]) {
+    const trackCenter = side * 5
+    const trackInnerEdge = trackCenter - side * (layout.trackWidth / 2)
+    const platformEdge = side * (layout.platformWidth / 2)
+    assert.ok(Math.abs(Math.abs(trackInnerEdge - platformEdge) - layout.clearance) < 1e-9)
   }
+  const station = { id: 'canary', name: 'Canary Wharf', anchors: { 5: new T.Vector3() }, levels: { 5: [18.6, -10, false] } }
+  const line = { index: 5, name: 'Jubilee', color: '#a50068', visible: true,
+    graph: new Map([['canary', new Map([
+      ['west', { sample: () => ({ tangent: new T.Vector3(-1, 0, 0) }) }],
+      ['east', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }],
+    ])]]) }
+  assert.equal(cutaway(station, [line]).userData.platformGroups[0].layout.island, true)
 })
 
 test('cutaway represents every surveyed hall, gate line, stairway, escalator, lift and entrance', () => {

@@ -6,13 +6,13 @@ export function directionalPlatformOffsets(separationM = 3.4) {
   return [offsets[1].z, offsets[0].z]
 }
 
-export function platformLayout(separationM = 3.4, clearance = 0.75, platformWidth = 5, trackWidth = 2.7) {
+export function platformLayout(separationM = 3.4, clearance = 0.75, platformWidth = 5, trackWidth = 2.7, island = false) {
   const trackCenters = directionalPlatformOffsets(separationM)
-  const platformCenters = trackCenters.map((center, index) => {
+  const platformCenters = island ? [0] : trackCenters.map((center, index) => {
     const side = index === 0 ? -1 : 1
     return center + side * (trackWidth / 2 + clearance + platformWidth / 2)
   })
-  return { trackCenters, platformCenters, clearance, platformWidth, trackWidth }
+  return { trackCenters, platformCenters, clearance, platformWidth, trackWidth, island }
 }
 
 export function platformDirection(tangents) {
@@ -97,6 +97,66 @@ export function stationAccess(depth, profile = null) {
     midpoint: new T.Vector3(run / 2, rise / 2, offset),
     angle: Math.atan2(rise, run),
   }
+}
+
+export function passengerWalkwayRoutes(station, lines, access, frameAngle, baseY) {
+  return lines.filter((line) => line.visible && station.anchors[line.index ?? 0]).map((line) => {
+    const index = line.index ?? 0
+    const delta = station.anchors[index].y - baseY
+    const fraction = T.MathUtils.clamp(delta / Math.max(access.end.y, 1e-6), 0, 1)
+    const approaches = [...(line.graph.get(station.id)?.values() ?? [])]
+    const direction = platformDirection(approaches.map((edge) => edge.sample(0).tangent))
+    let angle = Math.atan2(-direction.z, direction.x)
+    if (Math.cos(angle) < 0) angle += Math.PI
+    const start = new T.Vector3(0, delta, 0).add(
+      new T.Vector3(0, 0, 5.7).applyAxisAngle(new T.Vector3(0, 1, 0), angle - frameAngle),
+    )
+    const passage = access.start.clone().lerp(access.end, fraction)
+    passage.y = delta
+    return {
+      line: line.name,
+      from: line.name + ' platform',
+      to: 'Shared station access',
+      platform: start,
+      passage,
+      access: passage.clone(),
+      estimated: true,
+      source: 'Illustrative connection; public indoor route coordinates unavailable',
+    }
+  })
+}
+
+function passengerWalkwayModel(routes) {
+  const group = new T.Group()
+  group.userData.kind = 'passengerWalkways'
+  const floor = new T.MeshStandardMaterial({ color: 0x287b91, emissive: 0x103541, roughness: 0.62 })
+  const wall = new T.MeshStandardMaterial({ color: 0x38536b, roughness: 0.74 })
+  const light = new T.MeshStandardMaterial({ color: 0x8cecf0, emissive: 0x2b959b, roughness: 0.3 })
+  const renderedRoutes = []
+  for (const route of routes) {
+    const delta = route.passage.clone().sub(route.platform)
+    const length = delta.length()
+    if (length < 0.5) continue
+    const angle = Math.atan2(-delta.z, delta.x)
+    const center = route.platform.clone().add(route.passage).multiplyScalar(0.5)
+    const tunnel = new T.Group()
+    tunnel.userData = { kind: 'passage', line: route.line, estimated: route.estimated, route }
+    const place = (material, x, y, z, w, h, d) => {
+      const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), material)
+      mesh.position.set(center.x + x, center.y + y, center.z + z)
+      mesh.rotation.y = angle
+      tunnel.add(mesh)
+    }
+    place(floor, 0, -0.16, 0, length, 0.32, 3.4)
+    for (const side of [-1, 1]) {
+      place(wall, 0, 1.15, side * 1.65, length, 2.3, 0.18)
+      place(light, 0, 2.34, side * 1.25, length * 0.92, 0.08, 0.12)
+    }
+    group.add(tunnel)
+    renderedRoutes.push(route)
+  }
+  group.userData.routes = renderedRoutes
+  return group
 }
 
 export function mappedStationInterior(station) {
@@ -218,6 +278,17 @@ export function stationDetail(station, lines) {
   const concourse = new T.Group()
   const depth = Math.max(...active.map((line) => station.levels[line.index ?? 0][0]))
   const access = stationAccess(depth, station.escalatorProfile)
+  const accessLine = active.find((line) => String(line.index ?? 0) === baseKey) ?? active[0]
+  if (accessLine) {
+    const approaches = [...(accessLine.graph.get(station.id)?.values() ?? [])]
+    const direction = platformDirection(approaches.map((edge) => edge.sample(0).tangent))
+    platform.rotation.y = Math.atan2(-direction.z, direction.x)
+    if (Math.cos(platform.rotation.y) < 0) platform.rotation.y += Math.PI
+  }
+  const walkwayRoutes = passengerWalkwayRoutes(station, active, access, platform.rotation.y, baseAnchor?.y ?? 0)
+  const walkways = passengerWalkwayModel(walkwayRoutes)
+  platform.add(walkways)
+  platform.userData.walkwayRoutes = walkways.userData.routes
   if (station.facilities) {
     const source = station.facilities
     const lists = {
@@ -602,6 +673,8 @@ export function cutaway(station, lines) {
     local.rotation.y = Math.atan2(-direction.z, direction.x)
     if (Math.cos(local.rotation.y) < 0) local.rotation.y += Math.PI
     group.add(local)
+    const island = station.name === 'Canary Wharf' && line.name === 'Jubilee'
+    const layout = platformLayout(island ? 10 : 3.4, island ? 0.65 : 0.75, island ? 6 : 5, 2.7, island)
     const numbersBySide = new Map([[-1, new Map()], [1, new Map()]])
     for (const record of platformNumberRecords(station, platform.lines)) {
       const compass = {
@@ -630,7 +703,7 @@ export function cutaway(station, lines) {
         const sorted = [...numbers].sort((a, b) => Number(a) - Number(b))
         labels.push({
           text: platformDirection + ' · ' + (sorted.length > 1 ? 'Platforms ' : 'Platform ') + sorted.join(' / '),
-          pos: local.localToWorld(new T.Vector3((index - (entries.length - 1) / 2) * 28, 3.2, side * 4.7)),
+          pos: local.localToWorld(new T.Vector3((index - (entries.length - 1) / 2) * 28, 3.2, island ? side * 2.2 : side * 4.7)),
         })
       })
     }
@@ -651,32 +724,43 @@ export function cutaway(station, lines) {
       maxDepth = depth
       deep = local
     }
-    const layout = platformLayout()
     for (const side of [-1, 1]) {
       const index = side < 0 ? 0 : 1
       const z = layout.trackCenters[index]
       box(local, 0, -0.38, z, 134, 0.55, layout.trackWidth, navy)
       for (let x = -66; x < 67; x += 1.25) box(local, x, -0.07, z, 0.28, 0.13, 2.3, steel)
       for (const offset of [-0.72, 0.72]) box(local, 0, 0.04, z + offset, 134, 0.15, 0.14, concrete)
-      const platformZ = layout.platformCenters[index]
-      const innerEdge = platformZ - side * layout.platformWidth / 2
-      box(local, 0, 0.25, platformZ, 132, 1.4, layout.platformWidth, concrete)
-      box(local, 0, 1, platformZ, 132, 0.16, layout.platformWidth, tile)
-      box(local, 0, 1.1, innerEdge + side * 0.3, 132, 0.06, 0.24, '#ffca25')
-      if (side < 0) {
-        box(local, 0, 2.6, side * 9, 132, 5, 0.25, '#3a516b')
-        box(local, 0, 3.6, side * 8.83, 132, 0.65, 0.18, line.color)
-        box(local, 0, 5.2, side * 8, 132, 0.25, 2.3, steel)
-        box(local, 0, 5, side * 7, 132, 0.08, 0.2, '#efffff')
-      } else box(local, 0, 0.6, 9, 132, 0.55, 0.15, line.color)
+      if (!layout.island) {
+        const platformZ = layout.platformCenters[index]
+        const innerEdge = platformZ - side * layout.platformWidth / 2
+        box(local, 0, 0.25, platformZ, 132, 1.4, layout.platformWidth, concrete)
+        box(local, 0, 1, platformZ, 132, 0.16, layout.platformWidth, tile)
+        box(local, 0, 1.1, innerEdge + side * 0.3, 132, 0.06, 0.24, '#ffca25')
+        if (side < 0) {
+          box(local, 0, 2.6, side * 9, 132, 5, 0.25, '#3a516b')
+          box(local, 0, 3.6, side * 8.83, 132, 0.65, 0.18, line.color)
+          box(local, 0, 5.2, side * 8, 132, 0.25, 2.3, steel)
+          box(local, 0, 5, side * 7, 132, 0.08, 0.2, '#efffff')
+        } else box(local, 0, 0.6, side * 9, 132, 0.55, 0.15, line.color)
+      } else if (side < 0) {
+        const platformZ = layout.platformCenters[0]
+        box(local, 0, 0.25, platformZ, 132, 1.4, layout.platformWidth, concrete)
+        box(local, 0, 1, platformZ, 132, 0.16, layout.platformWidth, tile)
+      }
+      if (layout.island) {
+        const edgeZ = side * (layout.platformWidth / 2 - 0.3)
+        box(local, 0, 1.1, edgeZ, 132, 0.06, 0.24, '#ffca25')
+        box(local, 0, 0.6, side * 1.9, 132, 0.55, 0.15, line.color)
+      }
       for (let x = -60; x <= 60; x += 12) {
-        if (side > 0) continue
-        box(local, x, 3, side * 7, 0.34, 4.1, 0.34, navy)
-        box(local, x, 2, side * 7, 0.36, 0.6, 0.36, line.color)
-        box(local, x + 2, 1.6, side * 7.8, 3, 0.24, 0.74, navy)
-        box(local, x + 2, 1.34, side * 7.8, 2, 0.5, 0.4, steel)
-        box(local, x + 5, 3, side * 8.68, 3.6, 1.3, 0.12, tile)
-        box(local, x + 5, 3, side * 8.56, 2.9, 0.35, 0.15, '#15386b')
+        if (!layout.island && side > 0) continue
+        const furnishingZ = layout.island ? side * 1.9 : side * 7
+        box(local, x, 3, furnishingZ, 0.34, 4.1, 0.34, navy)
+        box(local, x, 2, furnishingZ, 0.36, 0.6, 0.36, line.color)
+        box(local, x + 2, 1.6, furnishingZ + side * 0.8, 3, 0.24, 0.74, navy)
+        box(local, x + 2, 1.34, furnishingZ + side * 0.8, 2, 0.5, 0.4, steel)
+        box(local, x + 5, 3, side * (layout.island ? 2.75 : 8.68), 3.6, 1.3, 0.12, tile)
+        box(local, x + 5, 3, side * (layout.island ? 2.63 : 8.56), 2.9, 0.35, 0.15, '#15386b')
       }
     }
   }
@@ -690,6 +774,9 @@ export function cutaway(station, lines) {
   group.userData.platformGroups = platforms.map(({ depth, lines: members }) => ({
     depth,
     lines: members.map((line) => line.name),
+    layout: station.name === 'Canary Wharf' && members.some((line) => line.name === 'Jubilee')
+      ? platformLayout(10, 0.65, 6, 2.7, true)
+      : platformLayout(),
     numberedSides: platforms.find((item) => item.lines === members)?.numberedSides ?? {},
   }))
   const mesh = new T.InstancedMesh(

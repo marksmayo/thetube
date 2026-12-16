@@ -8,7 +8,7 @@ import { rideCamera } from './ride.js'
 import { buildTunnelSection } from './tunnel.js'
 import { cutaway } from './station.js'
 import { networkConfidence, normalizeTrackSegment } from './network-data.js'
-import { directionalTrackOffsets } from './track-lanes.js'
+import { directionalTrackOffsets, stationTrackSeparation } from './track-lanes.js'
 import { terrainGeometry } from './terrain.js'
 
 const V = T.Vector3
@@ -300,6 +300,10 @@ export function createScene(network, city, elements, terrain = null) {
         positions.forEach((p, i) => (p.y = T.MathUtils.lerp(start.y, end.y, lengths[i] / distance)))
         const curve = new T.CatmullRomCurve3(positions)
         const steps = Math.max(12, positions.length * 2, Math.ceil(distance / 65))
+        const trackSeparationAt = (u) => Math.max(
+          stationTrackSeparation(stations[a].name, line.name, u * distance),
+          stationTrackSeparation(stations[b].name, line.name, (1 - u) * distance),
+        )
         const tube = new T.TubeGeometry(curve, steps, 1, 10, false)
         if (estimatedSegments.has([line.index, ...[a, b].sort()].join(':'))) {
           const estimated = new T.Mesh(new T.TubeGeometry(curve, steps, 2.15, 8, false), confidenceMaterial)
@@ -329,7 +333,7 @@ export function createScene(network, city, elements, terrain = null) {
           const directional = tube.clone()
           const trackOffset = []
           for (let j = 0; j <= steps; j++) {
-            const offset = directionalTrackOffsets(curve.getTangentAt(j / steps), 3.4)[direction]
+            const offset = directionalTrackOffsets(curve.getTangentAt(j / steps), trackSeparationAt(j / steps))[direction]
             for (let k = 0; k <= 10; k++) trackOffset.push(offset.x, offset.y, offset.z)
           }
           directional.setAttribute('trackOffset', new T.Float32BufferAttribute(trackOffset, 3))
@@ -344,7 +348,7 @@ export function createScene(network, city, elements, terrain = null) {
               const u = T.MathUtils.clamp(reverse ? 1 - t : t, 0, 1)
               const tangent = curve.getTangentAt(u)
               const center = curve.getPointAt(u)
-              center.add(directionalTrackOffsets(tangent, 3.4)[0])
+              center.add(directionalTrackOffsets(tangent, trackSeparationAt(u))[0])
               if (side)
                 center.addScaledVector(separation(tangent, u), Math.max(0, thickness.value - 1.45))
               if (reverse) tangent.negate()

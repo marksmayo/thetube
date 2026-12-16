@@ -244,7 +244,7 @@ async function start() {
         inventory.append(details)
       }
       const note = document.createElement('small')
-      note.textContent = 'TfL facility survey records do not include coordinates or room dimensions; placement is illustrative. Escalator endpoints use engineering records where available; ramp lengths are estimated unless measured.'
+      note.textContent = 'TfL facility survey records do not include coordinates or room dimensions; placement is illustrative. Passenger passages are schematic unless mapped indoor paths are available. Escalator endpoints use engineering records where available; ramp lengths are estimated unless measured.'
       inventory.append(note)
       if (Number.isFinite(st.escalatorProfile?.escalatorLengthM)) {
         const measured = document.createElement('small')
