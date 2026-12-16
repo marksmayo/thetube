@@ -9,6 +9,7 @@ import { buildTunnelSection } from './tunnel.js'
 import { cutaway } from './station.js'
 import { networkConfidence, normalizeTrackSegment } from './network-data.js'
 import { directionalTrackOffsets } from './track-lanes.js'
+import { terrainGeometry } from './terrain.js'
 
 const V = T.Vector3
 const palette = [
@@ -58,7 +59,7 @@ const keyStations = [
   'Pimlico',
 ]
 
-function cityMap(city) {
+function cityMap(city, terrain) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 4096
   const ctx = canvas.getContext('2d')
@@ -86,7 +87,7 @@ function cityMap(city) {
   texture.colorSpace = T.SRGBColorSpace
   texture.anisotropy = 4
   const map = new T.Mesh(
-    new T.PlaneGeometry(20480, 20480),
+    terrain ? terrainGeometry(terrain) : new T.PlaneGeometry(20480, 20480),
     new T.MeshBasicMaterial({ map: texture, side: T.DoubleSide, depthWrite: false }),
   )
   map.rotation.x = -Math.PI / 2
@@ -150,7 +151,7 @@ function platformAnchors(line, stations) {
   }
 }
 
-export function createScene(network, city, elements) {
+export function createScene(network, city, elements, terrain = null) {
   const { lines, stations } = network
   const quality = networkConfidence(network)
   const estimatedSegments = new Set(quality.estimatedSegments.map(({ lineIndex, from, to }) =>
@@ -180,7 +181,7 @@ export function createScene(network, city, elements) {
   const sunlight = new T.DirectionalLight(0xfffaff, 2.3)
   sunlight.position.set(-0.5, 1, 0.35)
   scene.add(sunlight, new T.HemisphereLight(0xe8f5ff, 0x98adc8, 1.85))
-  const map = cityMap(city)
+  const map = cityMap(city, terrain)
   scene.add(map)
   const stationList = Object.entries(stations)
     .map(([id, s]) => {
@@ -199,6 +200,7 @@ export function createScene(network, city, elements) {
     hover
   let targets = [],
     ratio = 1
+  map.scale.y = factor
   const thickness = { value: 1 }
   const tunnels = new T.Group()
   scene.add(tunnels)
@@ -689,6 +691,7 @@ export function createScene(network, city, elements) {
     selected = null
     if (factor !== Number(elements.depth.value)) {
       factor = Number(elements.depth.value)
+      map.scale.y = factor
       rebuild()
     }
   }
@@ -698,6 +701,7 @@ export function createScene(network, city, elements) {
     if (detail) {
       setFlat(false)
       factor = 1
+      map.scale.y = factor
       rebuild()
       model = cutaway(st, lines)
       scene.add(model)

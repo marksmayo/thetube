@@ -24,7 +24,7 @@ function normalizeFacilities(facilities) {
 }
 
 export async function loadAppData(fetcher = fetch) {
-  const [network, cityResult, timetableResult, facilitiesResult, geometryResult, engineeringResult, platformsResult] = await Promise.all([
+  const [network, cityResult, timetableResult, facilitiesResult, geometryResult, engineeringResult, platformsResult, terrainResult] = await Promise.all([
     readJson(fetcher, 'network'),
     readJson(fetcher, 'city')
       .then((city) => {
@@ -50,6 +50,9 @@ export async function loadAppData(fetcher = fetch) {
       .then((data) => ({ data, unavailable: false }))
       .catch(() => ({ data: null, unavailable: true })),
     readJson(fetcher, 'station-platforms')
+      .then((data) => ({ data, unavailable: false }))
+      .catch(() => ({ data: null, unavailable: true })),
+    readJson(fetcher, 'terrain')
       .then((data) => ({ data, unavailable: false }))
       .catch(() => ({ data: null, unavailable: true })),
   ])
@@ -121,6 +124,8 @@ export async function loadAppData(fetcher = fetch) {
     network,
     timetable: timetableResult.timetable,
     city: cityResult.city,
+    terrain: terrainResult.data,
+    terrainUnavailable: terrainResult.unavailable,
     cityUnavailable: cityResult.unavailable,
     timetableUnavailable: timetableResult.unavailable,
     facilitiesUnavailable: facilitiesResult.unavailable,

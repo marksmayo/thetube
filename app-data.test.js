@@ -168,3 +168,13 @@ test('barrier-only survey entries are modeled as gates rather than ticket halls'
   assert.equal(result.network.stations.example.facilities.ticketHalls.length, 1)
   assert.equal(result.network.stations.example.facilities.barriers[0].name, 'Oyster readers')
 })
+
+test('terrain surface data is optional and attached when available', async () => {
+  const network = { lines: [], stations: { a: { name: 'A', pos: [0, 0], levels: { 0: [1, 0, false] } } } }
+  const terrain = { minX: 0, minZ: 0, spacingM: 250, columns: 2, rows: 2, elevations: [1, 2, 3, 4] }
+  const loaded = await loadAppData(async (url) => response(url === '/network.json' ? network : url === '/terrain.json' ? terrain : valid[url.slice(1, -5)]))
+  assert.deepEqual(loaded.terrain, terrain)
+  const absent = await loadAppData(async (url) => url === '/network.json' ? response(network) : response(null, false, 404))
+  assert.equal(absent.terrain, null)
+  assert.equal(absent.terrainUnavailable, true)
+})
