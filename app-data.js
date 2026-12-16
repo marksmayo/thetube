@@ -13,7 +13,7 @@ async function readJson(fetcher, name) {
 }
 
 export async function loadAppData(fetcher = fetch) {
-  const [network, cityResult, timetableResult] = await Promise.all([
+  const [network, cityResult, timetableResult, facilitiesResult, geometryResult] = await Promise.all([
     readJson(fetcher, 'network'),
     readJson(fetcher, 'city')
       .then((city) => {
@@ -29,6 +29,12 @@ export async function loadAppData(fetcher = fetch) {
         return { timetable, unavailable: false }
       })
       .catch(() => ({ timetable: emptyTimetable(), unavailable: true })),
+    readJson(fetcher, 'station-facilities')
+      .then((data) => ({ data, unavailable: false }))
+      .catch(() => ({ data: null, unavailable: true })),
+    readJson(fetcher, 'station-geometry')
+      .then((data) => ({ data, unavailable: false }))
+      .catch(() => ({ data: null, unavailable: true })),
   ])
   if (!Array.isArray(network.lines) || !network.stations || typeof network.stations !== 'object')
     throw new Error('Network data has an invalid format')
@@ -45,6 +51,17 @@ export async function loadAppData(fetcher = fetch) {
   }
   const droppedStations = Object.keys(network.stations).length - Object.keys(stations).length
   network.stations = stations
+  const normalizeName = (name) => (name ?? '').toLowerCase().replaceAll('&', 'and').replace(/[^a-z0-9]/g, '')
+  const facilityIndex = new Map(
+    Object.entries(facilitiesResult.data?.stations ?? {}).map(([name, facilities]) => [normalizeName(name), facilities]),
+  )
+  for (const station of Object.values(stations))
+    station.facilities = facilityIndex.get(normalizeName(station.name)) ?? null
+  const geometryIndex = new Map(
+    Object.entries(geometryResult.data?.models ?? {}).map(([name, model]) => [normalizeName(name), model]),
+  )
+  for (const station of Object.values(stations))
+    station.geometry = geometryIndex.get(normalizeName(station.name)) ?? null
   let droppedSegments = 0
   network.lines = network.lines.map((line, index) =>
     line && typeof line === 'object' ? line : { id: String(index), name: 'Unavailable line', segments: [] },
@@ -69,6 +86,8 @@ export async function loadAppData(fetcher = fetch) {
     city: cityResult.city,
     cityUnavailable: cityResult.unavailable,
     timetableUnavailable: timetableResult.unavailable,
+    facilitiesUnavailable: facilitiesResult.unavailable,
+    geometryUnavailable: geometryResult.unavailable,
     droppedStations,
     droppedSegments,
   }

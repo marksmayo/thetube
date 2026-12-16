@@ -49,6 +49,114 @@ export function stationAccess(depth) {
   }
 }
 
+export function mappedStationInterior(station) {
+  const group = new T.Group()
+  group.position.set(station.pos[0], 0, station.pos[1])
+  const features = (station.geometry?.features ?? []).filter((feature) => {
+    const points = feature.points ?? []
+    if (!points.length) return false
+    const center = points.reduce((sum, [x, z]) => [sum[0] + x / points.length, sum[1] + z / points.length], [0, 0])
+    if (Math.hypot(...center) > 130) return false
+    if (feature.kind !== 'corridor' && feature.kind !== 'stairs') return true
+    const length = points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point[0] - points[index][0], point[1] - points[index][1]), 0)
+    return Math.hypot(...center) < 90 && length < 65
+  })
+  const counts = { room: 0, corridor: 0, stairs: 0, lift: 0, gates: 0, entrance: 0 }
+  const levels = features.flatMap((feature) => String(feature.level ?? '0').split(';').map(Number).filter(Number.isFinite))
+  const floorSpan = Math.max(1, ...levels.map(Math.abs))
+  const ground = Object.values(station.levels ?? {}).map(([depth, height]) => depth + height).sort((a, b) => a - b)
+  const streetHeight = ground.length ? ground[Math.floor(ground.length / 2)] : 0
+  const lowestPlatform = Math.min(streetHeight, ...Object.values(station.levels ?? {}).map(([, height]) => height))
+  const floorHeight = Math.max(2.5, (streetHeight - lowestPlatform) / floorSpan)
+  const yAt = (level) => {
+    const values = String(level ?? '0').split(';').map(Number).filter(Number.isFinite)
+    return streetHeight + (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0) * floorHeight
+  }
+  const materials = {
+    room: new T.MeshStandardMaterial({ color: 0x405975, roughness: 0.78, side: T.DoubleSide }),
+    corridor: new T.MeshStandardMaterial({ color: 0x39839a, roughness: 0.6 }),
+    stairs: new T.MeshStandardMaterial({ color: 0xd3e0ee, roughness: 0.6 }),
+    lift: new T.MeshStandardMaterial({ color: 0x62d7ce, transparent: true, opacity: 0.75, roughness: 0.25 }),
+    gates: new T.MeshStandardMaterial({ color: 0xf0b83f, metalness: 0.35, roughness: 0.4 }),
+    entrance: new T.MeshStandardMaterial({ color: 0x6ef0c3, emissive: 0x15583e, roughness: 0.38 }),
+  }
+  const addBox = (kind, x, y, z, width, height, depth, angle = 0) => {
+    const mesh = new T.Mesh(new T.BoxGeometry(width, height, depth), materials[kind])
+    mesh.position.set(x, y, z)
+    mesh.rotation.y = angle
+    group.add(mesh)
+  }
+  for (const feature of features) {
+    const { kind, points = [] } = feature
+    if (!(kind in counts) || !points.length) continue
+    counts[kind]++
+    const floor = yAt(feature.level)
+    if (kind === 'room' && points.length >= 4) {
+      const shape = new T.Shape()
+      shape.moveTo(points[0][0], points[0][1])
+      for (const [x, z] of points.slice(1)) shape.lineTo(x, z)
+      if (points[0][0] !== points.at(-1)[0] || points[0][1] !== points.at(-1)[1])
+        shape.lineTo(points[0][0], points[0][1])
+      const mesh = new T.Mesh(new T.ShapeGeometry(shape), materials.room)
+      mesh.rotation.x = Math.PI / 2
+      mesh.position.y = floor
+      group.add(mesh)
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i], b = points[i + 1]
+        const dx = b[0] - a[0], dz = b[1] - a[1]
+        const length = Math.hypot(dx, dz)
+        if (length < 0.1) continue
+        addBox('room', (a[0] + b[0]) / 2, floor + 1.35, (a[1] + b[1]) / 2, length, 2.7, 0.16, Math.atan2(dx, dz))
+      }
+    } else if (kind === 'corridor' && points.length > 1) {
+      const vertices = []
+      const indices = []
+      for (let i = 0; i < points.length - 1; i++) {
+        const [ax, az] = points[i], [bx, bz] = points[i + 1]
+        const dx = bx - ax, dz = bz - az
+        const length = Math.hypot(dx, dz)
+        if (length < 0.1) continue
+        const nx = (-dz / length) * 1.2, nz = (dx / length) * 1.2
+        const base = vertices.length / 3
+        vertices.push(ax + nx, floor + 0.12, az + nz, ax - nx, floor + 0.12, az - nz,
+          bx + nx, floor + 0.12, bz + nz, bx - nx, floor + 0.12, bz - nz)
+        indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3)
+      }
+      const geometry = new T.BufferGeometry()
+      geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+      geometry.setIndex(indices)
+      geometry.computeVertexNormals()
+      group.add(new T.Mesh(geometry, materials.corridor))
+    } else if (kind === 'stairs' && points.length > 1) {
+      const a = points[0], b = points.at(-1)
+      const dx = b[0] - a[0], dz = b[1] - a[1]
+      const length = Math.hypot(dx, dz)
+      const start = yAt(String(feature.level ?? '0').split(';')[0])
+      const end = yAt(String(feature.level ?? '0').split(';').at(-1))
+      const steps = Math.min(48, Math.max(3, Number(feature.steps) || Math.ceil(length / 0.45)))
+      for (let i = 0; i < steps; i++) {
+        const t = (i + 0.5) / steps
+        addBox('stairs', a[0] + dx * t, start + (end - start) * t, a[1] + dz * t, 1.5, 0.18, Math.max(0.25, length / steps), Math.atan2(dx, dz))
+      }
+    } else if (kind === 'lift') {
+      const [x, z] = points[0]
+      addBox(kind, x, (streetHeight + floor) / 2, z, 1.6, Math.max(2.2, streetHeight - floor), 1.6)
+    } else if (kind === 'entrance') {
+      const [x, z] = points[0]
+      addBox(kind, x, streetHeight + 1, z, 1.3, 2, 1.3)
+    } else if (kind === 'gates') {
+      for (let i = 0; i < points.length; i++) {
+        const [x, z] = points[i]
+        addBox(kind, x, floor + 0.55, z, 0.18, 1.1, 0.18)
+      }
+    }
+  }
+  group.userData.featureCounts = counts
+  group.userData.source = station.geometry?.source
+  group.userData.mapped = true
+  return group
+}
+
 export function stationDetail(station, lines) {
   const active = lines.filter((line) => line.visible && station.anchors[line.index ?? 0])
   const baseKey = Object.keys(station.anchors).sort(
@@ -214,11 +322,14 @@ export function cutaway(station, lines) {
   })
   group.clear()
   group.add(mesh)
-  const detail = stationDetail(station, lines)
-  const firstLine = lines[levels[0]]
-  if (firstLine) {
-    detail.position.copy(station.anchors[levels[0]])
-    group.add(detail)
+  if (station.geometry?.features?.length) group.add(mappedStationInterior(station))
+  else {
+    const detail = stationDetail(station, lines)
+    const firstLine = lines[levels[0]]
+    if (firstLine) {
+      detail.position.copy(station.anchors[levels[0]])
+      group.add(detail)
+    }
   }
   return group
 }

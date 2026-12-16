@@ -52,3 +52,35 @@ test('invalid stations and links are removed without discarding the rest of the 
   assert.equal(result.droppedSegments, 2)
   assert.equal(result.network.lines[0].segments.length, 0)
 })
+
+test('published station facility records attach to stations by normalized name', async () => {
+  const network = {
+    lines: [],
+    stations: { angel: { name: 'Angel', pos: [0, 0], levels: { 0: [20, 0, false] } } },
+  }
+  const facilities = {
+    stations: {
+      Angel: { ticketHalls: [{ name: 'Ticket Hall' }], escalators: [{ direction: 'Up' }], stairs: [], lifts: [], entrances: [], barriers: [], rooms: [] },
+    },
+  }
+  const result = await loadAppData(async (url) =>
+    response(url === '/network.json' ? network : url === '/station-facilities.json' ? facilities : valid[url.slice(1, -5)]),
+  )
+  assert.equal(result.network.stations.angel.facilities.ticketHalls[0].name, 'Ticket Hall')
+  assert.equal(result.network.stations.angel.facilities.escalators.length, 1)
+})
+
+test('mapped indoor geometry attaches to matching stations and preserves source metadata', async () => {
+  const network = {
+    lines: [],
+    stations: { westminster: { name: 'Westminster', pos: [0, 0], levels: { 0: [7, 0, false] } } },
+  }
+  const geometry = {
+    models: { Westminster: { source: 'https://www.openstreetmap.org/relation/1561581', features: [{ kind: 'room', points: [[0, 0], [8, 0], [8, 4], [0, 0]] }] } },
+  }
+  const result = await loadAppData(async (url) =>
+    response(url === '/network.json' ? network : url === '/station-geometry.json' ? geometry : valid[url.slice(1, -5)]),
+  )
+  assert.equal(result.network.stations.westminster.geometry.features[0].kind, 'room')
+  assert.equal(result.network.stations.westminster.geometry.source, 'https://www.openstreetmap.org/relation/1561581')
+})

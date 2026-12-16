@@ -177,7 +177,7 @@ async function start() {
       '</h2><button title="Close station"></button></div><small>Zone ' +
       st.zone +
       ' · ' +
-      (inspect ? 'Illustrative cutaway' : 'Platform depths') +
+      (inspect ? (st.geometry?.features?.length ? 'Mapped indoor geometry' : 'Illustrative cutaway') : 'Platform depths') +
       '</small>'
     const close = el.detail.querySelector('button')
     close.append(icon(X))
@@ -206,6 +206,70 @@ async function start() {
         distances.join('<br>') +
         '</p>'
       el.detail.append(p)
+    }
+    if (st.facilities) {
+      const inventory = document.createElement('section')
+      inventory.className = 'station-inventory'
+      const heading = document.createElement('h3')
+      heading.textContent = 'Station facilities'
+      inventory.append(heading)
+      const types = [
+        ['ticketHalls', 'Ticket halls'],
+        ['entrances', 'Entrances'],
+        ['barriers', 'Barrier lines'],
+        ['stairs', 'Stairways'],
+        ['escalators', 'Escalators'],
+        ['lifts', 'Lifts'],
+        ['rooms', 'Rooms and amenities'],
+        ['amenities', 'Passenger amenities and room notes'],
+      ]
+      for (const [key, label] of types) {
+        const records = (st.facilities[key] ?? []).filter((record) => record.name !== 'None')
+        if (!records.length) continue
+        const details = document.createElement('details')
+        const summary = document.createElement('summary')
+        summary.textContent = label + ' · ' + records.length
+        details.append(summary)
+        const list = document.createElement('ul')
+        for (const record of records) {
+          const item = document.createElement('li')
+          const qualifiers = [record.type, record.direction, record.steps ? record.steps + ' steps' : '', record.widthM ? record.widthM + ' m wide' : '']
+            .filter(Boolean)
+          item.textContent = [record.name || record.location, record.type, ...qualifiers].filter(Boolean).join(' · ')
+          list.append(item)
+        }
+        details.append(list)
+        inventory.append(details)
+      }
+      const note = document.createElement('small')
+      note.textContent = 'TfL facility survey records. Locations and room dimensions are not supplied; 3D placement is illustrative.'
+      inventory.append(note)
+      if (st.geometry?.features?.length) {
+        const mappedFeatures = document.createElement('details')
+        const mappedSummary = document.createElement('summary')
+        mappedSummary.textContent = 'Mapped indoor features · ' + st.geometry.features.length
+        mappedFeatures.append(mappedSummary)
+        const counts = new Map()
+        for (const feature of st.geometry.features) counts.set(feature.kind, (counts.get(feature.kind) ?? 0) + 1)
+        const featureList = document.createElement('ul')
+        for (const [kind, count] of counts) {
+          const item = document.createElement('li')
+          item.textContent = kind[0].toUpperCase() + kind.slice(1) + ' · ' + count
+          featureList.append(item)
+        }
+        mappedFeatures.append(featureList)
+        inventory.append(mappedFeatures)
+        const mapped = document.createElement('small')
+        mapped.append('Indoor outlines and access paths mapped in OpenStreetMap. Floor heights are estimated from mapped levels and published platform depths. ')
+        const source = document.createElement('a')
+        source.href = st.geometry.source
+        source.target = '_blank'
+        source.rel = 'noreferrer'
+        source.textContent = 'View mapped source'
+        mapped.append(source)
+        inventory.append(mapped)
+      }
+      el.detail.append(inventory)
     }
     const inspectButton = document.createElement('button')
     inspectButton.id = 'inspect'

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { stationDetail } from './station.js'
+import { mappedStationInterior, stationDetail } from './station.js'
 test('station model includes a distinct platform hall, concourse and access escalator', () => {
   const station = {
     id: 'central',
@@ -23,4 +23,25 @@ test('station model includes a distinct platform hall, concourse and access esca
   assert.ok(result.userData.stairCount > 0)
   assert.ok(result.userData.concourse)
   assert.ok(result.userData.concourse.children.length > 0)
+})
+
+test('mapped station interior renders sourced room, passage, stairs, lift, gate and entrance geometry', () => {
+  const station = {
+    name: 'Example',
+    pos: [100, 200],
+    levels: { 0: [20, 0, false] },
+    geometry: {
+      features: [
+        { kind: 'room', name: 'Ticket Hall', level: '-1', points: [[-4, -3], [4, -3], [4, 3], [-4, 3], [-4, -3]] },
+        { kind: 'corridor', level: '-1', points: [[-4, 0], [0, 0], [4, 0]] },
+        { kind: 'stairs', level: '-1;0', steps: '12', points: [[0, 0], [0, 8]] },
+        { kind: 'lift', level: '-1', points: [[2, 2]] },
+        { kind: 'gates', level: '-1', points: [[-2, 0], [2, 0]] },
+        { kind: 'entrance', level: '0', points: [[0, 8]] },
+      ],
+    },
+  }
+  const model = mappedStationInterior(station)
+  assert.deepEqual(model.userData.featureCounts, { room: 1, corridor: 1, stairs: 1, lift: 1, gates: 1, entrance: 1 })
+  assert.ok(model.children.length >= 6)
 })

@@ -732,3 +732,33 @@ a {
   font-size: 13px;
 }
 #rideBar button { color: var(--accent); white-space: nowrap; }
+.station-inventory {
+  margin: 18px 0;
+  padding-top: 12px;
+  border-top: 1px solid #26354a;
+}
+.station-inventory h3 {
+  margin: 0 0 8px;
+}
+.station-inventory details {
+  border-bottom: 1px solid #26354a;
+  color: #dce8f6;
+  font-size: 12px;
+}
+.station-inventory summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.station-inventory ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  color: #aab9cd;
+  line-height: 1.6;
+}
+.station-inventory > small {
+  display: block;
+  margin-top: 10px;
+  color: #8799b1;
+  line-height: 1.45;
+}
