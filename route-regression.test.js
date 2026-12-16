@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { position } from './services.js'
-import { platformDirection, platformGroups, stationAccess } from './station.js'
+import { directionalPlatformOffsets, platformDirection, platformGroups, stationAccess } from './station.js'
 
 test('zero-length timetable legs are ignored instead of producing an unsampleable train route', () => {
   const line = { route: () => ({ distance: 0, sample: () => undefined }) }
@@ -21,6 +21,11 @@ test('a branch does not pull the platform axis away from its through tracks', ()
   const branch = new T.Vector3(0.8, 0, 0.6)
   const axis = platformDirection([through, through.clone().negate(), branch])
   assert.ok(Math.abs(axis.dot(through)) > 0.999)
+})
+
+test('station platform track centers match the network directional track separation', () => {
+  const offsets = directionalPlatformOffsets()
+  assert.deepEqual(offsets, [-1.7, 1.7])
 })
 
 test('complex interchange platforms group shared tracks but preserve distinct levels', () => {

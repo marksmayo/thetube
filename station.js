@@ -1,4 +1,10 @@
 import * as T from 'three'
+import { directionalTrackOffsets } from './track-lanes.js'
+
+export function directionalPlatformOffsets(separationM = 3.4) {
+  const offsets = directionalTrackOffsets(new T.Vector3(1, 0, 0), separationM)
+  return [offsets[1].z, offsets[0].z]
+}
 
 export function platformDirection(tangents) {
   const usable = tangents.filter((tangent) => tangent?.lengthSq() > 1e-8).map((tangent) => tangent.clone().normalize())
@@ -568,8 +574,9 @@ export function cutaway(station, lines) {
       maxDepth = depth
       deep = local
     }
+    const trackCenters = directionalPlatformOffsets()
     for (const side of [-1, 1]) {
-      const z = side * 2.5
+      const z = trackCenters[side < 0 ? 0 : 1]
       box(local, 0, -0.38, z, 134, 0.55, 4.9, navy)
       for (let x = -66; x < 67; x += 1.25) box(local, x, -0.07, z, 0.28, 0.13, 2.3, steel)
       for (const offset of [-0.72, 0.72]) box(local, 0, 0.04, z + offset, 134, 0.15, 0.14, concrete)
