@@ -19,6 +19,8 @@ import { gsap } from 'gsap'
 import { createScene } from './scene.js'
 import { localTime, displayTime, service } from './services.js'
 import { auditNetworkData } from './network-data.js'
+import { trainFeedStatus } from './train-status.js'
+import { loadAppData } from './app-data.js'
 
 const el = Object.fromEntries([...document.querySelectorAll('[id]')].map((e) => [e.id, e]))
 const search = document.querySelector('input[type=search]')
@@ -315,8 +317,11 @@ async function start() {
       el.simClock.textContent = displayTime(time.seconds)
       el.scrub.value = Math.floor(time.seconds)
       el.scrub.style.setProperty('--pct', time.seconds / 864 + '%')
-      el.count.textContent =
-        count + ' trains · ' + (time.live && timetable.live.size ? 'TfL live + timetable' : 'Timetable')
+      el.count.textContent = count + ' trains · ' + trainFeedStatus(time.live, timetable.live.size, lines.length)
+      el.count.title =
+        'Train positions are interpolated between stations. TfL arrival predictions are available on ' +
+        (time.live ? timetable.live.size : 0) +
+        ' of ' + lines.length + ' lines.'
       el.feed.textContent =
         'Published schedule ' +
         schedule.info.feed_version.split('_')[0] +
