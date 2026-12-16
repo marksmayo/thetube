@@ -330,9 +330,11 @@ export function createScene(network, city, elements) {
           tunnels.add(tunnel)
         }
       }
-      line.mesh = new T.Mesh(mergeGeometries(geometries), line.material)
-      line.mesh.add(new T.Mesh(line.mesh.geometry, line.halo))
-      networkGroup.add(line.mesh)
+      if (geometries.length) {
+        line.mesh = new T.Mesh(mergeGeometries(geometries), line.material)
+        line.mesh.add(new T.Mesh(line.mesh.geometry, line.halo))
+        networkGroup.add(line.mesh)
+      } else line.mesh = null
     }
     // Through workings can join another service's tracks beyond the usual terminus.
     for (const line of lines) {

@@ -583,6 +583,12 @@ a {
   background: #101b2b;
   padding: 16px;
   border-radius: 12px;
+  max-width: min(90vw, 620px);
+}
+#loading button {
+  margin-left: 10px;
+  color: var(--accent);
+  white-space: nowrap;
 }
 @media (max-width: 980px) {
   #gestures,

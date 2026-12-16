@@ -65,12 +65,20 @@ const normalize = (s) =>
     .replace(/[^a-z0-9]/g, '')
 
 async function start() {
-  const [network, city, schedule] = await Promise.all(
-    ['network', 'city', 'timetable'].map(async (name) => (await fetch('/' + name + '.json')).json()),
-  )
+  const {
+    network,
+    city,
+    timetable: schedule,
+    cityUnavailable,
+    timetableUnavailable,
+    droppedStations,
+    droppedSegments,
+  } = await loadAppData()
   const quality = auditNetworkData(network)
   const mapped = quality.segmentCount - quality.estimatedSegments
-  el.dataQuality.textContent =
+  el.dataQuality.textContent = (cityUnavailable ? 'Street map data is unavailable; showing the rail network on a plain background. ' : '') +
+    (timetableUnavailable ? 'Timetable data is unavailable; train movement will use fresh TfL predictions where available. ' : '') +
+    (droppedStations || droppedSegments ? 'Skipped ' + droppedStations + ' invalid stations and ' + droppedSegments + ' incomplete links. ' : '') +
     mapped + ' of ' + quality.segmentCount + ' station links use mapped track geometry. ' +
     quality.estimatedSegments + ' links use approximate geometry where the source track does not join station coordinates. ' +
     quality.estimatedDepths + ' platform depths are marked approximate with ≈.'
@@ -317,7 +325,8 @@ async function start() {
       el.simClock.textContent = displayTime(time.seconds)
       el.scrub.value = Math.floor(time.seconds)
       el.scrub.style.setProperty('--pct', time.seconds / 864 + '%')
-      el.count.textContent = count + ' trains · ' + trainFeedStatus(time.live, timetable.live.size, lines.length)
+      el.count.textContent =
+        count + ' trains · ' + trainFeedStatus(time.live, timetable.live.size, lines.length, !timetableUnavailable)
       el.count.title =
         'Train positions are interpolated between stations. TfL arrival predictions are available on ' +
         (time.live ? timetable.live.size : 0) +
@@ -337,5 +346,16 @@ async function start() {
 
 start().catch((error) => {
   console.error(error)
-  if (el.loading.isConnected) el.loading.textContent = 'Could not load the 3D map. ' + error.message
+  if (el.loading.isConnected) {
+    const retry = document.createElement('button')
+    retry.textContent = 'Retry'
+    retry.onclick = () => {
+      el.loading.textContent = 'Mapping the Underground…'
+      start().catch((nextError) => {
+        console.error(nextError)
+        el.loading.firstChild.textContent = 'Could not load the map data. ' + nextError.message + ' '
+      })
+    }
+    el.loading.replaceChildren(document.createTextNode('Could not load the map data. ' + error.message + ' '), retry)
+  }
 })
