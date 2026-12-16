@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { loadAppData } from './app-data.js'
-import { cutaway, mappedStationInterior, platformNumberRecords, stationAccess, stationDetail } from './station.js'
+import { cutaway, mappedStationInterior, platformLayout, platformNumberRecords, stationAccess, stationDetail } from './station.js'
 
 const facilityData = JSON.parse(readFileSync(new URL('./public/station-facilities.json', import.meta.url)))
 const platformData = JSON.parse(readFileSync(new URL('./public/station-platforms.json', import.meta.url)))
@@ -166,6 +166,18 @@ test('cutaway includes mapped corridors even when no room outline is mapped', ()
   const model = cutaway(station, [line])
   assert.ok(model.children.some((child) => child.userData.mapped))
   assert.equal(model.children.find((child) => child.userData.mapped).userData.featureCounts.corridor, 1)
+})
+
+test('Canary Wharf style twin tracks remain inside their platforms with a clear track edge', () => {
+  const layout = platformLayout(3.4, 0.75, 5, 2.7)
+  assert.deepEqual(layout.trackCenters, [-1.7, 1.7])
+  assert.deepEqual(layout.platformCenters, [-6.3, 6.3])
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? -1 : 1
+    const railOuterEdge = layout.trackCenters[i] + side * (layout.trackWidth / 2)
+    const platformInnerEdge = layout.platformCenters[i] - side * (layout.platformWidth / 2)
+    assert.ok(Math.abs(Math.abs(platformInnerEdge - railOuterEdge) - layout.clearance) < 1e-9)
+  }
 })
 
 test('cutaway represents every surveyed hall, gate line, stairway, escalator, lift and entrance', () => {

@@ -6,6 +6,15 @@ export function directionalPlatformOffsets(separationM = 3.4) {
   return [offsets[1].z, offsets[0].z]
 }
 
+export function platformLayout(separationM = 3.4, clearance = 0.75, platformWidth = 5, trackWidth = 2.7) {
+  const trackCenters = directionalPlatformOffsets(separationM)
+  const platformCenters = trackCenters.map((center, index) => {
+    const side = index === 0 ? -1 : 1
+    return center + side * (trackWidth / 2 + clearance + platformWidth / 2)
+  })
+  return { trackCenters, platformCenters, clearance, platformWidth, trackWidth }
+}
+
 export function platformDirection(tangents) {
   const usable = tangents.filter((tangent) => tangent?.lengthSq() > 1e-8).map((tangent) => tangent.clone().normalize())
   if (!usable.length) return new T.Vector3(1, 0, 0)
@@ -642,16 +651,18 @@ export function cutaway(station, lines) {
       maxDepth = depth
       deep = local
     }
-    const trackCenters = directionalPlatformOffsets()
+    const layout = platformLayout()
     for (const side of [-1, 1]) {
-      const z = trackCenters[side < 0 ? 0 : 1]
-      box(local, 0, -0.38, z, 134, 0.55, 4.9, navy)
+      const index = side < 0 ? 0 : 1
+      const z = layout.trackCenters[index]
+      box(local, 0, -0.38, z, 134, 0.55, layout.trackWidth, navy)
       for (let x = -66; x < 67; x += 1.25) box(local, x, -0.07, z, 0.28, 0.13, 2.3, steel)
       for (const offset of [-0.72, 0.72]) box(local, 0, 0.04, z + offset, 134, 0.15, 0.14, concrete)
-      const edge = side * 4.05
-      box(local, 0, 0.25, side * 6.55, 132, 1.4, 5, concrete)
-      box(local, 0, 1, side * 6.55, 132, 0.16, 5, tile)
-      box(local, 0, 1.1, edge + side * 0.65, 132, 0.06, 0.24, '#ffca25')
+      const platformZ = layout.platformCenters[index]
+      const innerEdge = platformZ - side * layout.platformWidth / 2
+      box(local, 0, 0.25, platformZ, 132, 1.4, layout.platformWidth, concrete)
+      box(local, 0, 1, platformZ, 132, 0.16, layout.platformWidth, tile)
+      box(local, 0, 1.1, innerEdge + side * 0.3, 132, 0.06, 0.24, '#ffca25')
       if (side < 0) {
         box(local, 0, 2.6, side * 9, 132, 5, 0.25, '#3a516b')
         box(local, 0, 3.6, side * 8.83, 132, 0.65, 0.18, line.color)
