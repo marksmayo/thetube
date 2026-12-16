@@ -94,13 +94,13 @@ export function mappedStationInterior(station) {
   const group = new T.Group()
   group.position.set(station.pos[0], 0, station.pos[1])
   const sourceFeatures = station.geometry?.features ?? []
+  const counts = { room: 0, corridor: 0, stairs: 0, lift: 0, gates: 0, entrance: 0 }
   const features = sourceFeatures.filter((feature) => {
     const points = feature.points ?? []
-    if (!points.length || feature.kind !== 'room') return false
+    if (!points.length || !(feature.kind in counts)) return false
     const center = points.reduce((sum, [x, z]) => [sum[0] + x / points.length, sum[1] + z / points.length], [0, 0])
     return Math.hypot(...center) <= 130
   })
-  const counts = { room: 0, corridor: 0, stairs: 0, lift: 0, gates: 0, entrance: 0 }
   const levels = features.flatMap((feature) => String(feature.level ?? '0').split(';').map(Number).filter(Number.isFinite))
   const floorSpan = Math.max(1, ...levels.map(Math.abs))
   const ground = Object.values(station.levels ?? {}).map(([depth, height]) => depth + height).sort((a, b) => a - b)

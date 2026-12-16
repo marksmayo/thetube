@@ -149,9 +149,9 @@ test('mapped station interior renders sourced room, passage, stairs, lift, gate 
     },
   }
   const model = mappedStationInterior(station)
-  assert.deepEqual(model.userData.featureCounts, { room: 1, corridor: 0, stairs: 0, lift: 0, gates: 0, entrance: 0 })
+  assert.deepEqual(model.userData.featureCounts, { room: 1, corridor: 1, stairs: 1, lift: 1, gates: 1, entrance: 1 })
   assert.deepEqual(model.userData.sourceFeatureCounts, { room: 1, corridor: 1, stairs: 1, lift: 1, gates: 1, entrance: 1 })
-  assert.ok(model.children.length >= 5)
+  assert.ok(model.children.length >= 8)
 })
 
 test('cutaway represents every surveyed hall, gate line, stairway, escalator, lift and entrance', () => {
