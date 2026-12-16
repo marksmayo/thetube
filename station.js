@@ -701,7 +701,7 @@ export function cutaway(station, lines) {
     for (const label of detail.userData.labels ?? [])
       labels.push({ text: label.text, pos: detail.localToWorld(label.pos.clone()) })
   }
-  if (station.geometry?.features?.some((feature) => feature.kind === 'room'))
+  if (station.geometry?.features?.some((feature) => ['room', 'corridor', 'stairs', 'lift', 'gates', 'entrance'].includes(feature.kind)))
     group.add(mappedStationInterior(station))
   return group
 }

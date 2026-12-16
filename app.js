@@ -179,7 +179,7 @@ async function start() {
       '</h2><button title="Close station"></button></div><small>Zone ' +
       st.zone +
       ' · ' +
-      (inspect ? (st.geometry?.features?.some((feature) => feature.kind === 'room') ? 'Mapped room outlines' : 'Facility cutaway') : 'Platform depths') +
+      (inspect ? (st.geometry?.features?.some((feature) => ['room', 'corridor', 'stairs', 'lift', 'gates', 'entrance'].includes(feature.kind)) ? 'Mapped station features' : 'Facility cutaway') : 'Platform depths') +
       '</small>'
     const close = el.detail.querySelector('button')
     close.append(icon(X))

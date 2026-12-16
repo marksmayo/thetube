@@ -154,6 +154,20 @@ test('mapped station interior renders sourced room, passage, stairs, lift, gate 
   assert.ok(model.children.length >= 8)
 })
 
+test('cutaway includes mapped corridors even when no room outline is mapped', () => {
+  const station = {
+    id: 'passage-only', name: 'Passage Only', pos: [0, 0],
+    anchors: { 0: new T.Vector3() }, levels: { 0: [12, 0, false] },
+    geometry: { features: [{ kind: 'corridor', level: '-1', points: [[-4, 0], [4, 0]] }] },
+  }
+  const edge = { sample: () => ({ tangent: new T.Vector3(1, 0, 0), center: new T.Vector3() }) }
+  const line = { index: 0, name: 'Victoria', color: '#159bdb', visible: true,
+    graph: new Map([['passage-only', new Map([['next', edge]])]]) }
+  const model = cutaway(station, [line])
+  assert.ok(model.children.some((child) => child.userData.mapped))
+  assert.equal(model.children.find((child) => child.userData.mapped).userData.featureCounts.corridor, 1)
+})
+
 test('cutaway represents every surveyed hall, gate line, stairway, escalator, lift and entrance', () => {
   const station = {
     id: 'hub',
