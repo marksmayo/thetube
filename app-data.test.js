@@ -70,6 +70,33 @@ test('published station facility records attach to stations by normalized name',
   assert.equal(result.network.stations.angel.facilities.escalators.length, 1)
 })
 
+test('facility records attach across TfL interchange naming variants', async () => {
+  const network = {
+    lines: [],
+    stations: Object.fromEntries([
+      'Bank', 'Monument', 'Edgware Road (Circle Line)', 'Paddington (H&C Line)',
+      'Hammersmith (H&C Line)', 'Hammersmith (Dist&Picc Line)', 'Heathrow Terminals 2 & 3',
+      'Nine Elms', 'Battersea Power Station',
+    ].map((name, index) => [String(index), { name, pos: [0, index], levels: { 0: [10, 0, false] } }])),
+  }
+  const record = { ticketHalls: [{ name: 'Surveyed hall' }], barriers: [], stairs: [], escalators: [], lifts: [], entrances: [], rooms: [] }
+  const facilities = { stations: {
+    'Bank Monument': record,
+    'Edgware Road': record,
+    'Paddington Hammersmith & City': record,
+    'Hammersmith': record,
+    'Hammersmith (H & City)': record,
+    'Heathrow Terminals 1,2,3': record,
+  } }
+  const result = await loadAppData(async (url) =>
+    response(url === '/network.json' ? network : url === '/station-facilities.json' ? facilities : valid[url.slice(1, -5)]),
+  )
+  for (const station of Object.values(result.network.stations).slice(0, 7))
+    assert.equal(station.facilities?.ticketHalls[0].name, 'Surveyed hall', station.name)
+  for (const station of Object.values(result.network.stations).slice(7))
+    assert.equal(station.facilitySurveyAvailable, false, station.name)
+})
+
 test('mapped indoor geometry attaches to matching stations and preserves source metadata', async () => {
   const network = {
     lines: [],

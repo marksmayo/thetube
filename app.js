@@ -270,6 +270,13 @@ async function start() {
         inventory.append(mapped)
       }
       el.detail.append(inventory)
+    } else if (st.facilitySurveyAvailable === false) {
+      const inventory = document.createElement('section')
+      inventory.className = 'station-inventory'
+      const note = document.createElement('small')
+      note.textContent = 'No TfL facility survey record is available for this station. The basic cutaway is illustrative.'
+      inventory.append(note)
+      el.detail.append(inventory)
     }
     const inspectButton = document.createElement('button')
     inspectButton.id = 'inspect'

@@ -66,8 +66,21 @@ export async function loadAppData(fetcher = fetch) {
   const facilityIndex = new Map(
     Object.entries(facilitiesResult.data?.stations ?? {}).map(([name, facilities]) => [normalizeName(name), facilities]),
   )
-  for (const station of Object.values(stations))
-    station.facilities = normalizeFacilities(facilityIndex.get(normalizeName(station.name)))
+  const facilityAliases = new Map([
+    ['Bank', 'Bank Monument'],
+    ['Monument', 'Bank Monument'],
+    ['Edgware Road (Circle Line)', 'Edgware Road'],
+    ['Paddington (H&C Line)', 'Paddington Hammersmith & City'],
+    ['Hammersmith (H&C Line)', 'Hammersmith (H & City)'],
+    ['Hammersmith (Dist&Picc Line)', 'Hammersmith'],
+    ['Heathrow Terminals 2 & 3', 'Heathrow Terminals 1,2,3'],
+  ].map(([stationName, facilityName]) => [normalizeName(stationName), normalizeName(facilityName)]))
+  for (const station of Object.values(stations)) {
+    const key = normalizeName(station.name)
+    const facilities = facilityIndex.get(key) ?? facilityIndex.get(facilityAliases.get(key))
+    station.facilities = normalizeFacilities(facilities)
+    station.facilitySurveyAvailable = Boolean(facilities)
+  }
   const geometryIndex = new Map(
     Object.entries(geometryResult.data?.models ?? {}).map(([name, model]) => [normalizeName(name), model]),
   )
