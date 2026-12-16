@@ -52,14 +52,12 @@ export function stationAccess(depth) {
 export function mappedStationInterior(station) {
   const group = new T.Group()
   group.position.set(station.pos[0], 0, station.pos[1])
-  const features = (station.geometry?.features ?? []).filter((feature) => {
+  const sourceFeatures = station.geometry?.features ?? []
+  const features = sourceFeatures.filter((feature) => {
     const points = feature.points ?? []
-    if (!points.length) return false
+    if (!points.length || feature.kind !== 'room') return false
     const center = points.reduce((sum, [x, z]) => [sum[0] + x / points.length, sum[1] + z / points.length], [0, 0])
-    if (Math.hypot(...center) > 130) return false
-    if (feature.kind !== 'corridor' && feature.kind !== 'stairs') return true
-    const length = points.slice(1).reduce((sum, point, index) => sum + Math.hypot(point[0] - points[index][0], point[1] - points[index][1]), 0)
-    return Math.hypot(...center) < 90 && length < 65
+    return Math.hypot(...center) <= 130
   })
   const counts = { room: 0, corridor: 0, stairs: 0, lift: 0, gates: 0, entrance: 0 }
   const levels = features.flatMap((feature) => String(feature.level ?? '0').split(';').map(Number).filter(Number.isFinite))
@@ -152,6 +150,9 @@ export function mappedStationInterior(station) {
     }
   }
   group.userData.featureCounts = counts
+  group.userData.sourceFeatureCounts = Object.fromEntries(
+    sourceFeatures.reduce((result, feature) => result.set(feature.kind, (result.get(feature.kind) ?? 0) + 1), new Map()),
+  )
   group.userData.source = station.geometry?.source
   group.userData.mapped = true
   return group
@@ -167,6 +168,178 @@ export function stationDetail(station, lines) {
   const concourse = new T.Group()
   const depth = Math.max(...active.map((line) => station.levels[line.index ?? 0][0]))
   const access = stationAccess(depth)
+  if (station.facilities) {
+    const source = station.facilities
+    const lists = {
+      ticketHalls: (source.ticketHalls ?? []).filter((item) => item.name && item.name !== 'None'),
+      barriers: (source.barriers ?? []).filter((item) => item.name && item.name !== 'None'),
+      stairs: (source.stairs ?? []).filter((item) => item.name && item.name !== 'None'),
+      escalators: (source.escalators ?? []).filter((item) => item.name && item.name !== 'None'),
+      lifts: (source.lifts ?? []).filter((item) => item.name && item.name !== 'None'),
+      entrances: (source.entrances ?? []).filter((item) => item.name && item.name !== 'None'),
+    }
+    const counts = Object.fromEntries(Object.entries(lists).map(([key, items]) => [key, items.length]))
+    const objects = []
+    const layout = new T.Group()
+    const material = {
+      hall: new T.MeshStandardMaterial({ color: 0x8093aa, roughness: 0.75 }),
+      roof: new T.MeshStandardMaterial({ color: 0x176bae, roughness: 0.6, side: T.DoubleSide }),
+      gate: new T.MeshStandardMaterial({ color: 0xe9bc4a, metalness: 0.25, roughness: 0.4 }),
+      stairs: new T.MeshStandardMaterial({ color: 0xd4deeb, roughness: 0.6 }),
+      escalator: new T.MeshStandardMaterial({ color: 0x43c5d4, roughness: 0.52 }),
+      lift: new T.MeshStandardMaterial({ color: 0x65d3c5, transparent: true, opacity: 0.75, roughness: 0.25 }),
+      entrance: new T.MeshStandardMaterial({ color: 0x63ddb5, roughness: 0.5 }),
+      room: new T.MeshStandardMaterial({ color: 0x586b81, roughness: 0.78 }),
+    }
+    const addBox = (parent, color, x, y, z, w, h, d, angle = 0) => {
+      const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), color)
+      mesh.position.set(x, y, z)
+      mesh.rotation.y = angle
+      parent.add(mesh)
+      return mesh
+    }
+    const hallRecords = lists.ticketHalls
+    const hallCount = Math.max(1, hallRecords.length)
+    const columns = Math.ceil(Math.sqrt(hallCount))
+    const hallPositions = []
+    for (let i = 0; i < hallCount; i++) {
+      const row = Math.floor(i / columns), column = i % columns
+      const x = access.end.x + (column - (columns - 1) / 2) * 18
+      const z = access.start.z + (row - (Math.ceil(hallCount / columns) - 1) / 2) * 14
+      hallPositions.push([x, z])
+      const unit = new T.Group()
+      unit.userData = { kind: 'ticketHall', name: hallRecords[i]?.name ?? 'Concourse' }
+      addBox(unit, material.hall, x, access.end.y - 0.4, z, 16, 0.8, 10)
+      addBox(unit, material.roof, x, access.end.y + 3.8, z, 16, 0.35, 10)
+      for (const side of [-1, 1]) {
+        addBox(unit, material.room, x + side * 7.9, access.end.y + 1.4, z, 0.2, 2.8, 10)
+        addBox(unit, material.room, x, access.end.y + 1.4, z + side * 4.9, 16, 2.8, 0.2)
+      }
+      layout.add(unit)
+      objects.push(unit)
+      if (hallRecords[i]?.name) {
+        const shortName = hallRecords[i].name
+          .replace(/ticket hall|ticket office/gi, '')
+          .replace(/\s*[-–].*$/, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 24)
+        platform.userData.labels = [...(platform.userData.labels ?? []), {
+          text: shortName || 'Ticket hall ' + (i + 1),
+          pos: new T.Vector3(x, access.end.y + 5, z),
+        }]
+      }
+    }
+    const main = hallPositions[0]
+    concourse.position.set(main[0], access.end.y - 0.4, main[1])
+    concourse.userData.halls = hallRecords
+
+    lists.barriers.forEach((record, i) => {
+      const [hx, hz] = hallPositions[i % hallPositions.length]
+      const unit = new T.Group()
+      unit.userData = { kind: 'barrierLine', name: record.name, accessible: record.accessible === 'Yes' }
+      const z = hz - 3.2 - (i % 2) * 1.4
+      for (let gate = 0; gate < 5; gate++) {
+        const x = hx + (gate - 2) * 1.25
+        addBox(unit, material.gate, x, access.end.y + 0.55, z, 0.12, 1.1, 0.12)
+        addBox(unit, material.gate, x + 0.45, access.end.y + 0.78, z, 0.72, 0.06, 0.12)
+      }
+      layout.add(unit)
+      objects.push(unit)
+    })
+
+    const buildIncline = (record, kind, i, total) => {
+      const unit = new T.Group()
+      unit.userData = { kind, name: record.name, direction: record.direction }
+      const hall = hallPositions[i % hallPositions.length]
+      const lane = hall[1] + 11 + (i - (total - 1) / 2) * 1.8
+      const run = kind === 'stairs'
+        ? Math.min(9, Math.max(3, (Number(record.steps) || 18) * 0.28))
+        : 12
+      const rise = kind === 'stairs'
+        ? Math.min(4.2, Math.max(2.2, (Number(record.steps) || 18) * 0.17))
+        : 5.2
+      const angle = Math.atan2(rise, run)
+      const middle = new T.Vector3(hall[0], access.end.y - rise / 2, lane)
+      const width = kind === 'stairs' ? 1.45 : 1.8
+      const deck = addBox(unit, kind === 'stairs' ? material.stairs : material.escalator, middle.x, middle.y, middle.z, run, 0.42, width)
+      deck.rotation.z = angle
+      const stepCount = kind === 'stairs'
+        ? Math.min(40, Math.max(4, Number(record.steps) || Math.ceil(rise / 0.17)))
+        : 20
+      const treads = new T.InstancedMesh(new T.BoxGeometry(run / stepCount + 0.08, 0.12, width * 0.88),
+        kind === 'stairs' ? material.stairs : material.escalator, stepCount)
+      const transform = new T.Object3D()
+      for (let step = 0; step < stepCount; step++) {
+        const t = (step + 0.5) / stepCount
+        transform.position.set(middle.x + run * (t - 0.5), middle.y - rise * (0.5 - t), lane)
+        transform.rotation.z = angle
+        transform.updateMatrix()
+        treads.setMatrixAt(step, transform.matrix)
+      }
+      unit.add(treads)
+      for (const side of [-1, 1]) {
+        const rail = addBox(unit, material.gate, middle.x, middle.y + 1.15, lane + side * (width / 2 + 0.12), run, 0.12, 0.12)
+        rail.rotation.z = angle
+      }
+      layout.add(unit)
+      objects.push(unit)
+    }
+    lists.escalators.forEach((record, i) => buildIncline(record, 'escalator', i, lists.escalators.length))
+    lists.stairs.forEach((record, i) => buildIncline(record, 'stairs', i, lists.stairs.length))
+
+    lists.lifts.forEach((record, i) => {
+      const unit = new T.Group()
+      unit.userData = { kind: 'lift', name: record.name, direction: record.direction }
+      const [hx, hz] = hallPositions[i % hallPositions.length]
+      const width = Math.max(1.8, Number(record.internalWidthM) || 1.8)
+      const carDepth = Math.max(1.8, Number(record.depthM) || 2)
+      const x = hx + 10 + Math.floor(i / hallPositions.length) * 2.7
+      const z = hz + 7
+      addBox(unit, material.lift, x, access.end.y / 2, z, width + 0.65, Math.max(2, access.end.y), carDepth + 0.65)
+      addBox(unit, material.gate, x, access.end.y / 2, z, width, Math.max(1.8, access.end.y - 1), carDepth)
+      layout.add(unit)
+      objects.push(unit)
+    })
+
+    lists.entrances.forEach((record, i) => {
+      const unit = new T.Group()
+      unit.userData = { kind: 'entrance', name: record.name, type: record.type }
+      const [hx, hz] = hallPositions[i % hallPositions.length]
+      const x = hx + (i % 2 ? -10 : 10)
+      const z = hz + (Math.floor(i / 2) - (Math.ceil(lists.entrances.length / 2) - 0.5)) * 2.4
+      for (const side of [-1, 1]) addBox(unit, material.entrance, x + side * 1.1, access.end.y + 1.4, z, 0.18, 2.8, 0.18)
+      addBox(unit, material.entrance, x, access.end.y + 2.7, z, 2.4, 0.18, 0.18)
+      layout.add(unit)
+      objects.push(unit)
+    })
+
+    const roomRecords = [
+      ...(source.rooms ?? []),
+      ...(source.amenities ?? []).filter((item) => /toilet|waiting room|retail|shop/i.test(item.type ?? '')),
+    ]
+    roomRecords.slice(0, 12).forEach((record, i) => {
+      const unit = new T.Group()
+      unit.userData = { kind: 'room', name: record.name || record.location, roomType: record.type }
+      const [hx, hz] = hallPositions[i % hallPositions.length]
+      const x = hx - 4 + (i % 3) * 3.5, z = hz + 1.5
+      addBox(unit, material.room, x, access.end.y + 0.25, z, 3, 0.5, 3)
+      for (const side of [-1, 1]) addBox(unit, material.room, x + side * 1.4, access.end.y + 1.6, z, 0.2, 2.5, 3)
+      addBox(unit, material.room, x, access.end.y + 1.6, z + 1.4, 3, 2.5, 0.2)
+      layout.add(unit)
+      objects.push(unit)
+    })
+    platform.add(layout)
+    platform.add(concourse)
+    platform.userData.platformCount = active.length
+    platform.userData.escalatorCount = counts.escalators
+    platform.userData.stairCount = counts.stairs
+    platform.userData.facilityCounts = counts
+    platform.userData.facilityObjects = objects
+    platform.userData.concourse = concourse
+    platform.userData.accessPath = access
+    return platform
+  }
   concourse.position.copy(access.end).add(new T.Vector3(0, -1, 0))
   const hall = new T.Mesh(
     new T.BoxGeometry(22, 0.7, 16),
@@ -322,14 +495,16 @@ export function cutaway(station, lines) {
   })
   group.clear()
   group.add(mesh)
-  if (station.geometry?.features?.length) group.add(mappedStationInterior(station))
-  else {
-    const detail = stationDetail(station, lines)
-    const firstLine = lines[levels[0]]
-    if (firstLine) {
-      detail.position.copy(station.anchors[levels[0]])
-      group.add(detail)
-    }
+  const detail = stationDetail(station, lines)
+  const firstLine = lines[levels[0]]
+  if (firstLine) {
+    detail.position.copy(station.anchors[levels[0]])
+    group.add(detail)
+    group.updateMatrixWorld(true)
+    for (const label of detail.userData.labels ?? [])
+      labels.push({ text: label.text, pos: detail.localToWorld(label.pos.clone()) })
   }
+  if (station.geometry?.features?.some((feature) => feature.kind === 'room'))
+    group.add(mappedStationInterior(station))
   return group
 }

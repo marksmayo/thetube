@@ -177,7 +177,7 @@ async function start() {
       '</h2><button title="Close station"></button></div><small>Zone ' +
       st.zone +
       ' · ' +
-      (inspect ? (st.geometry?.features?.length ? 'Mapped indoor geometry' : 'Illustrative cutaway') : 'Platform depths') +
+      (inspect ? (st.geometry?.features?.some((feature) => feature.kind === 'room') ? 'Mapped room outlines' : 'Facility cutaway') : 'Platform depths') +
       '</small>'
     const close = el.detail.querySelector('button')
     close.append(icon(X))
@@ -260,7 +260,7 @@ async function start() {
         mappedFeatures.append(featureList)
         inventory.append(mappedFeatures)
         const mapped = document.createElement('small')
-        mapped.append('Indoor outlines and access paths mapped in OpenStreetMap. Floor heights are estimated from mapped levels and published platform depths. ')
+        mapped.append('OpenStreetMap provides the mapped features. Room outlines follow mapped geometry; facility positions use schematic layouts because the TfL inventory has no coordinates. Floor heights are estimated. ')
         const source = document.createElement('a')
         source.href = st.geometry.source
         source.target = '_blank'

@@ -42,6 +42,36 @@ test('mapped station interior renders sourced room, passage, stairs, lift, gate 
     },
   }
   const model = mappedStationInterior(station)
-  assert.deepEqual(model.userData.featureCounts, { room: 1, corridor: 1, stairs: 1, lift: 1, gates: 1, entrance: 1 })
-  assert.ok(model.children.length >= 6)
+  assert.deepEqual(model.userData.featureCounts, { room: 1, corridor: 0, stairs: 0, lift: 0, gates: 0, entrance: 0 })
+  assert.deepEqual(model.userData.sourceFeatureCounts, { room: 1, corridor: 1, stairs: 1, lift: 1, gates: 1, entrance: 1 })
+  assert.ok(model.children.length >= 5)
+})
+
+test('cutaway represents every surveyed hall, gate line, stairway, escalator, lift and entrance', () => {
+  const station = {
+    id: 'hub',
+    name: 'Hub',
+    anchors: { 0: new T.Vector3() },
+    levels: { 0: [24, 0, false] },
+    facilities: {
+      ticketHalls: [{ name: 'North Hall' }, { name: 'South Hall' }],
+      barriers: [{ name: 'Main gate line' }],
+      stairs: [{ name: 'Stairs A', steps: 18 }, { name: 'Stairs B', steps: 24 }],
+      escalators: [{ name: 'Escalator A' }, { name: 'Escalator B' }, { name: 'Escalator C' }],
+      lifts: [{ name: 'Lift 1', internalWidthM: 1.4, depthM: 2.1 }],
+      entrances: [{ name: 'North entrance' }, { name: 'South entrance' }],
+    },
+  }
+  const lines = [{
+    index: 0,
+    name: 'Victoria',
+    color: '#159bdb',
+    visible: true,
+    graph: new Map([['hub', new Map([['next', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }]])]]),
+  }]
+  const model = stationDetail(station, lines)
+  assert.deepEqual(model.userData.facilityCounts, {
+    ticketHalls: 2, barriers: 1, stairs: 2, escalators: 3, lifts: 1, entrances: 2,
+  })
+  assert.equal(model.userData.facilityObjects.length, 11)
 })

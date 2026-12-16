@@ -84,3 +84,23 @@ test('mapped indoor geometry attaches to matching stations and preserves source 
   assert.equal(result.network.stations.westminster.geometry.features[0].kind, 'room')
   assert.equal(result.network.stations.westminster.geometry.source, 'https://www.openstreetmap.org/relation/1561581')
 })
+
+test('barrier-only survey entries are modeled as gates rather than ticket halls', async () => {
+  const network = {
+    lines: [],
+    stations: { example: { name: 'Example', pos: [0, 0], levels: { 0: [10, 0, false] } } },
+  }
+  const facilities = {
+    stations: {
+      Example: {
+        ticketHalls: [{ name: 'North Hall', type: 'Ticket Office' }, { name: 'Oyster readers', type: 'Barriers only' }],
+        barriers: [], stairs: [], escalators: [], lifts: [], entrances: [], rooms: [], amenities: [],
+      },
+    },
+  }
+  const result = await loadAppData(async (url) =>
+    response(url === '/network.json' ? network : url === '/station-facilities.json' ? facilities : valid[url.slice(1, -5)]),
+  )
+  assert.equal(result.network.stations.example.facilities.ticketHalls.length, 1)
+  assert.equal(result.network.stations.example.facilities.barriers[0].name, 'Oyster readers')
+})

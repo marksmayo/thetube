@@ -12,6 +12,17 @@ async function readJson(fetcher, name) {
   return response.json()
 }
 
+function normalizeFacilities(facilities) {
+  if (!facilities) return null
+  const ticketHalls = []
+  const barriers = [...(facilities.barriers ?? [])]
+  for (const item of facilities.ticketHalls ?? []) {
+    if ((item.type ?? '').toLowerCase().includes('barrier')) barriers.push(item)
+    else ticketHalls.push(item)
+  }
+  return { ...facilities, ticketHalls, barriers }
+}
+
 export async function loadAppData(fetcher = fetch) {
   const [network, cityResult, timetableResult, facilitiesResult, geometryResult] = await Promise.all([
     readJson(fetcher, 'network'),
@@ -56,7 +67,7 @@ export async function loadAppData(fetcher = fetch) {
     Object.entries(facilitiesResult.data?.stations ?? {}).map(([name, facilities]) => [normalizeName(name), facilities]),
   )
   for (const station of Object.values(stations))
-    station.facilities = facilityIndex.get(normalizeName(station.name)) ?? null
+    station.facilities = normalizeFacilities(facilityIndex.get(normalizeName(station.name)))
   const geometryIndex = new Map(
     Object.entries(geometryResult.data?.models ?? {}).map(([name, model]) => [normalizeName(name), model]),
   )
