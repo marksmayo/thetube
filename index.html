@@ -70,6 +70,7 @@
         <label>Trains<input id="trains" type="checkbox" checked /></label>
         <label>City map<input id="roads" type="checkbox" checked /></label>
         <label>Tunnels<input id="tunnels" type="checkbox" checked /></label>
+        <label>Data confidence<input id="confidence" type="checkbox" /></label>
         <label
           >Depth scale<select id="depth">
             <option value="1">1× True scale</option>
@@ -100,6 +101,11 @@
       <button id="cab">Cab view</button>
       <button id="exitRide">Exit ride</button>
     </div>
+    <aside id="confidenceLegend" class="glass" hidden aria-label="Data confidence legend">
+      <strong>Data confidence</strong>
+      <span><i class="confidence-mark estimated-route"></i> Estimated track geometry</span>
+      <span><i class="confidence-mark estimated-depth"></i> Estimated platform depth</span>
+    </aside>
     <div id="transport" class="glass">
       <button id="play" title="Pause" data-icon="pause"></button>
       <button id="speed" title="Playback speed">1×</button>

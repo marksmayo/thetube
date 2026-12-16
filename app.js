@@ -84,6 +84,7 @@ async function start() {
     quality.estimatedDepths + ' platform depths are marked approximate with ≈.'
   const { lines, stations } = network
   const scene = createScene(network, city, el)
+  el.confidence.onchange = () => (el.confidenceLegend.hidden = !el.confidence.checked)
   const timetable = service(schedule, lines, stations)
   const time = { ...localTime(), live: true }
   let selected = null,

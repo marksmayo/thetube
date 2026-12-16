@@ -717,6 +717,10 @@ a {
   #settings {
     top: 48px;
   }
+  #confidenceLegend {
+    left: 8px;
+    bottom: 77px;
+  }
 }
 #rideBar {
   position: fixed;
@@ -732,6 +736,33 @@ a {
   font-size: 13px;
 }
 #rideBar button { color: var(--accent); white-space: nowrap; }
+#confidenceLegend {
+  position: fixed;
+  left: calc(var(--gap) + 260px);
+  bottom: 70px;
+  z-index: 3;
+  display: grid;
+  gap: 7px;
+  padding: 11px 14px;
+  color: #dce6f4;
+  font-size: 11px;
+}
+#confidenceLegend strong { font-size: 12px; }
+.confidence-mark {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.estimated-route {
+  background: #ffb648;
+  box-shadow: 0 0 8px #ffb64888;
+}
+.estimated-depth {
+  background: #ff6b7b;
+  box-shadow: 0 0 8px #ff6b7b88;
+}
 .station-inventory {
   margin: 18px 0;
   padding-top: 12px;

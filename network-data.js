@@ -44,3 +44,21 @@ export function auditNetworkData(network, tolerance = 250) {
   }
   return { segmentCount, estimatedSegments, estimatedDepths, invalidDepths, missingStations }
 }
+
+export function networkConfidence(network, tolerance = 250) {
+  const estimatedSegments = []
+  const estimatedDepths = []
+  for (const [stationId, station] of Object.entries(network.stations)) {
+    for (const [lineIndex, level] of Object.entries(station.levels ?? {}))
+      if (level[2]) estimatedDepths.push({ stationId, lineIndex: Number(lineIndex) })
+  }
+  for (const [lineIndex, line] of network.lines.entries()) {
+    for (const [from, to, points] of line.segments) {
+      const start = network.stations[from]?.pos
+      const end = network.stations[to]?.pos
+      if (!start || !end || normalizeTrackSegment(points, start, end, tolerance).estimated)
+        estimatedSegments.push({ lineIndex, from, to })
+    }
+  }
+  return { estimatedSegments, estimatedDepths }
+}

@@ -7,7 +7,7 @@ import { position } from './services.js'
 import { rideCamera } from './ride.js'
 import { buildTunnelSection } from './tunnel.js'
 import { cutaway } from './station.js'
-import { normalizeTrackSegment } from './network-data.js'
+import { networkConfidence, normalizeTrackSegment } from './network-data.js'
 
 const V = T.Vector3
 const palette = [
@@ -151,6 +151,11 @@ function platformAnchors(line, stations) {
 
 export function createScene(network, city, elements) {
   const { lines, stations } = network
+  const quality = networkConfidence(network)
+  const estimatedSegments = new Set(quality.estimatedSegments.map(({ lineIndex, from, to }) =>
+    [lineIndex, ...[from, to].sort()].join(':'),
+  ))
+  const estimatedDepths = new Set(quality.estimatedDepths.map(({ stationId, lineIndex }) => stationId + ':' + lineIndex))
   const scene = new T.Scene()
   scene.background = new T.Color('#091220')
   scene.fog = new T.FogExp2('#091220', 0.000055)
@@ -198,6 +203,14 @@ export function createScene(network, city, elements) {
   scene.add(tunnels)
   const networkGroup = new T.Group()
   scene.add(networkGroup)
+  const confidenceGroup = new T.Group()
+  const confidenceMaterial = new T.MeshBasicMaterial({
+    color: 0xffb648,
+    transparent: true,
+    opacity: 0.96,
+    depthWrite: false,
+  })
+  networkGroup.add(confidenceGroup)
   // Retain a legible minimum rail diameter at city scale without inflating
   // the horizontal track coordinates or the actual vertical profile.
   function railMaterial(color, halo = false) {
@@ -246,6 +259,8 @@ export function createScene(network, city, elements) {
   })
   function rebuild() {
     tunnels.clear()
+    for (const item of confidenceGroup.children) item.geometry?.dispose()
+    confidenceGroup.clear()
     for (const line of lines) {
       if (line.mesh) {
         networkGroup.remove(line.mesh)
@@ -283,6 +298,11 @@ export function createScene(network, city, elements) {
         const curve = new T.CatmullRomCurve3(positions)
         const steps = Math.max(12, positions.length * 2, Math.ceil(distance / 65))
         const tube = new T.TubeGeometry(curve, steps, 1, 10, false)
+        if (estimatedSegments.has([line.index, ...[a, b].sort()].join(':'))) {
+          const estimated = new T.Mesh(new T.TubeGeometry(curve, steps, 2.15, 8, false), confidenceMaterial)
+          estimated.userData.line = line.index
+          confidenceGroup.add(estimated)
+        }
         // Separate coincident services only at diagram scale.
         const shared = lines.filter((l) =>
           l.segments.some(([u, v]) => (a === u && b === v) || (a === v && b === u)),
@@ -365,6 +385,8 @@ export function createScene(network, city, elements) {
     return mesh
   }
   const ring = instances(new T.CylinderGeometry(1, 1, 0.56, 24), 0xeaf4ff, 500)
+  const regularDepthColor = new T.Color(0xeaf4ff)
+  const estimatedDepthColor = new T.Color(0xff6b7b)
   const dot = instances(new T.CylinderGeometry(0.58, 0.58, 0.6, 24), 0x0a1220, 500)
   const base = instances(new T.CylinderGeometry(1.09, 1.09, 0.64, 24), 0x101828, 500)
   const body = instances(new T.BoxGeometry(), 0xf4f7fb, 5500)
@@ -374,14 +396,16 @@ export function createScene(network, city, elements) {
   const nose = instances(new T.BoxGeometry(), 0xff3838, 1800)
   const temp = new T.Object3D()
   const forward = new V(0, 0, 1)
-  function add(mesh, p, x, y, z, dir) {
+  function add(mesh, p, x, y, z, dir, color) {
     if (mesh.count >= mesh.instanceMatrix.count) return
     temp.position.copy(p)
     temp.scale.set(x, y, z)
     if (dir) temp.quaternion.setFromUnitVectors(forward, dir)
     else temp.quaternion.identity()
     temp.updateMatrix()
-    mesh.setMatrixAt(mesh.count++, temp.matrix)
+    const index = mesh.count++
+    mesh.setMatrixAt(index, temp.matrix)
+    if (color) mesh.setColorAt(index, color)
   }
 
   function resize() {
@@ -430,7 +454,8 @@ export function createScene(network, city, elements) {
         const size = Math.max(4, unit * (simple ? 3.2 : ids.length > 1 ? 8 : 5.4))
         add(base, v, size, size, size)
         v.y += size * 0.24
-        add(ring, v, size, size, size)
+        const estimatedDepth = elements.confidence.checked && estimatedDepths.has(st.id + ':' + id)
+        add(ring, v, size, size, size, undefined, estimatedDepth ? estimatedDepthColor : regularDepthColor)
         v.y += size * 0.07
         add(dot, v, size, size, size)
       }
@@ -464,6 +489,7 @@ export function createScene(network, city, elements) {
       targets.push({ x, y: y - 5, w, st })
       label(st.name, x, y, bold, st === hover || st === selected ? '#73e2ff' : null)
     }
+    if (ring.instanceColor) ring.instanceColor.needsUpdate = true
     if (model && selected && elements.names.checked) {
       const placed = []
       for (const item of model.userData.labels) {
@@ -569,6 +595,8 @@ export function createScene(network, city, elements) {
     camera.updateMatrixWorld()
     const distance = controls.getDistance()
     tunnels.visible = elements.tunnels.checked && ride.cab
+    confidenceGroup.visible = elements.confidence.checked
+    for (const item of confidenceGroup.children) item.visible = lines[item.userData.line]?.visible ?? true
     for (const tunnel of tunnels.children) {
       const ridingTrain = ride.id && active.find(train => train.id === ride.id)
       const currentLine = ridingTrain?.line
