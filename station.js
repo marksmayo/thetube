@@ -43,6 +43,38 @@ export function platformGroups(station, lines) {
   return groups
 }
 
+export function platformNumberRecords(station, lines) {
+  if (station.platforms?.length) {
+    const records = new Map()
+    for (const source of station.platforms) {
+      if (!source.number || !source.direction) continue
+      const line = lines.find((item) => item.id === source.lineId)
+      if (!line) continue
+      const lineIndex = line.index ?? 0
+      const record = { lineIndex, direction: source.direction, number: String(source.number) }
+      records.set([lineIndex, record.direction, record.number].join(':'), record)
+    }
+    return [...records.values()].sort((a, b) => a.lineIndex - b.lineIndex || a.direction.localeCompare(b.direction) || a.number.localeCompare(b.number, undefined, { numeric: true }))
+  }
+  const pattern = /^(.*?)\s+(Northbound|Southbound|Eastbound|Westbound)\s+\(Platform\s+(\d+)\)$/i
+  const records = new Map()
+  const sources = [...(station.facilities?.rooms ?? []), ...(station.facilities?.amenities ?? [])]
+  for (const source of sources) {
+    const match = pattern.exec(source.name ?? source.location ?? '')
+    if (!match) continue
+    const prefix = match[1].toLowerCase().replace(/[^a-z0-9]/g, '')
+    const direction = match[2][0].toUpperCase() + match[2].slice(1).toLowerCase()
+    const number = match[3]
+    for (const line of lines) {
+      const lineName = (line.name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+      if (!lineName || !prefix.includes(lineName)) continue
+      const lineIndex = line.index ?? 0
+      records.set([lineIndex, direction, number].join(':'), { lineIndex, direction, number })
+    }
+  }
+  return [...records.values()].sort((a, b) => a.lineIndex - b.lineIndex || a.direction.localeCompare(b.direction) || Number(a.number) - Number(b.number))
+}
+
 export function stationAccess(depth, profile = null) {
   const rise = Math.max(0, Number(profile?.escalatorVerticalRiseM) || depth - 1)
   const measuredLength = Number(profile?.escalatorLengthM)
@@ -561,6 +593,42 @@ export function cutaway(station, lines) {
     local.rotation.y = Math.atan2(-direction.z, direction.x)
     if (Math.cos(local.rotation.y) < 0) local.rotation.y += Math.PI
     group.add(local)
+    const numbersBySide = new Map([[-1, new Map()], [1, new Map()]])
+    for (const record of platformNumberRecords(station, platform.lines)) {
+      const compass = {
+        Northbound: new T.Vector3(0, 0, -1),
+        Southbound: new T.Vector3(0, 0, 1),
+        Eastbound: new T.Vector3(1, 0, 0),
+        Westbound: new T.Vector3(-1, 0, 0),
+      }[record.direction]
+      if (!compass) continue
+      const recordLine = platform.lines.find((item) => (item.index ?? 0) === record.lineIndex)
+      const approaches = [...(recordLine?.graph.get(station.id)?.values() ?? [])]
+      const alignment = Math.max(-1, ...approaches.map((edge) => edge.sample(0).tangent.clone().normalize().dot(compass)))
+      if (alignment < 0.55) continue
+      const normal = directionalTrackOffsets(compass)[0]
+      const localZ = normal.x * Math.sin(local.rotation.y) + normal.z * Math.cos(local.rotation.y)
+      const side = Math.sign(localZ)
+      if (side) {
+        const numbers = numbersBySide.get(side).get(record.direction) ?? new Set()
+        numbers.add(record.number)
+        numbersBySide.get(side).set(record.direction, numbers)
+      }
+    }
+    for (const [side, directions] of numbersBySide) {
+      const entries = [...directions]
+      entries.forEach(([platformDirection, numbers], index) => {
+        const sorted = [...numbers].sort((a, b) => Number(a) - Number(b))
+        labels.push({
+          text: platformDirection + ' · ' + (sorted.length > 1 ? 'Platforms ' : 'Platform ') + sorted.join(' / '),
+          pos: local.localToWorld(new T.Vector3((index - (entries.length - 1) / 2) * 28, 3.2, side * 4.7)),
+        })
+      })
+    }
+    platform.numberedSides = Object.fromEntries([...numbersBySide].map(([side, directions]) => [
+      side,
+      Object.fromEntries([...directions].map(([bearing, numbers]) => [bearing, [...numbers].sort((a, b) => Number(a) - Number(b))])),
+    ]))
     if (!labels.length) {
       group.userData.angle = local.rotation.y - 0.52
       group.userData.target = anchor
@@ -611,6 +679,7 @@ export function cutaway(station, lines) {
   group.userData.platformGroups = platforms.map(({ depth, lines: members }) => ({
     depth,
     lines: members.map((line) => line.name),
+    numberedSides: platforms.find((item) => item.lines === members)?.numberedSides ?? {},
   }))
   const mesh = new T.InstancedMesh(
     new T.BoxGeometry(),

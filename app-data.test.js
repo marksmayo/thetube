@@ -70,6 +70,26 @@ test('published station facility records attach to stations by normalized name',
   assert.equal(result.network.stations.angel.facilities.escalators.length, 1)
 })
 
+test('TfL platform records attach directly by station NaPTAN id, including stations without facility references', async () => {
+  const network = {
+    lines: [{ id: 'district', name: 'District', segments: [] }],
+    stations: {
+      '940GZZLUEPY': { name: 'East Putney', pos: [0, 0], levels: { 0: [0, 0, false] } },
+    },
+  }
+  const platforms = {
+    stations: {
+      '940GZZLUEPY': [{ lineId: 'district', direction: 'Westbound', number: '2', platformId: 'ep-west' }],
+    },
+  }
+  const result = await loadAppData(async (url) =>
+    response(url === '/network.json' ? network : url === '/station-platforms.json' ? platforms : valid[url.slice(1, -5)]),
+  )
+  assert.deepEqual(result.network.stations['940GZZLUEPY'].platforms, [
+    { lineId: 'district', direction: 'Westbound', number: '2', platformId: 'ep-west' },
+  ])
+})
+
 test('station-specific measured escalator profiles attach to the matching station', async () => {
   const network = {
     lines: [],

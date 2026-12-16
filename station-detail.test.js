@@ -3,15 +3,112 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { loadAppData } from './app-data.js'
-import { mappedStationInterior, stationAccess, stationDetail } from './station.js'
+import { cutaway, mappedStationInterior, platformNumberRecords, stationAccess, stationDetail } from './station.js'
 
 const facilityData = JSON.parse(readFileSync(new URL('./public/station-facilities.json', import.meta.url)))
+const platformData = JSON.parse(readFileSync(new URL('./public/station-platforms.json', import.meta.url)))
 const publicData = Object.fromEntries(
-  ['network', 'city', 'timetable', 'station-facilities', 'station-geometry', 'station-engineering'].map((name) => [
+  ['network', 'city', 'timetable', 'station-facilities', 'station-geometry', 'station-engineering', 'station-platforms'].map((name) => [
     name,
     JSON.parse(readFileSync(new URL('./public/' + name + '.json', import.meta.url))),
   ]),
 )
+
+test('platform number records map surveyed line, direction and number without duplicates', () => {
+  const station = {
+    facilities: {
+      rooms: [
+        { name: 'Northern Northbound (Platform 1)' },
+        { name: 'Northern Southbound (Platform 2)' },
+      ],
+      amenities: [
+        { location: 'Northern Northbound (Platform 1)' },
+        { location: 'District and Piccadilly Eastbound (Platform 3)' },
+        { location: 'Unstructured platform area' },
+      ],
+    },
+  }
+  const lines = [
+    { name: 'Northern', index: 0 },
+    { name: 'District', index: 1 },
+    { name: 'Piccadilly', index: 2 },
+  ]
+  assert.deepEqual(platformNumberRecords(station, lines), [
+    { lineIndex: 0, direction: 'Northbound', number: '1' },
+    { lineIndex: 0, direction: 'Southbound', number: '2' },
+    { lineIndex: 1, direction: 'Eastbound', number: '3' },
+    { lineIndex: 2, direction: 'Eastbound', number: '3' },
+  ])
+})
+
+test('TfL detailed platform records take precedence and map by line id', () => {
+  const station = {
+    platforms: [
+      { lineId: 'district', direction: 'Eastbound', number: '1', platformId: 'east' },
+      { lineId: 'district', direction: 'Westbound', number: '2', platformId: 'west' },
+      { lineId: 'victoria', direction: 'Northbound', number: '9', platformId: 'other-line' },
+    ],
+    facilities: { rooms: [{ name: 'District Eastbound (Platform 7)' }] },
+  }
+  const lines = [{ id: 'district', name: 'District', index: 3 }]
+  assert.deepEqual(platformNumberRecords(station, lines), [
+    { lineIndex: 3, direction: 'Eastbound', number: '1' },
+    { lineIndex: 3, direction: 'Westbound', number: '2' },
+  ])
+})
+
+test('TfL public platform feed covers East Putney, Waterloo and Piccadilly Circus', () => {
+  const lines = publicData.network.lines.map((line, index) => ({ ...line, index }))
+  const read = (stationId) => platformNumberRecords(
+    { platforms: platformData.stations[stationId] ?? [] },
+    lines,
+  ).map((record) => ({
+    lineId: lines[record.lineIndex].id,
+    direction: record.direction,
+    number: record.number,
+  }))
+  const eastPutney = read('940GZZLUEPY')
+  assert.deepEqual(eastPutney, [
+    { lineId: 'district', direction: 'Eastbound', number: '1' },
+    { lineId: 'district', direction: 'Westbound', number: '2' },
+  ])
+  const waterloo = read('940GZZLUWLO')
+  assert.ok(waterloo.some((item) => item.lineId === 'bakerloo' && item.direction === 'Northbound' && item.number === '3'))
+  assert.ok(waterloo.some((item) => item.lineId === 'jubilee' && item.direction === 'Eastbound' && item.number === '6'))
+  assert.ok(waterloo.some((item) => item.lineId === 'waterloo-city' && item.direction === 'Westbound' && item.number === '26'))
+  const piccadillyCircus = read('940GZZLUPCC')
+  assert.ok(piccadillyCircus.some((item) => item.lineId === 'bakerloo' && item.direction === 'Northbound' && item.number === '1'))
+  assert.ok(piccadillyCircus.some((item) => item.lineId === 'piccadilly' && item.direction === 'Westbound' && item.number === '4'))
+})
+
+test('surveyed northbound and southbound platform numbers label their matching tracks', () => {
+  const station = {
+    id: 'woodside-park',
+    name: 'Woodside Park',
+    anchors: { 0: new T.Vector3() },
+    levels: { 0: [6, 0] },
+    facilities: facilityData.stations['Woodside Park'],
+  }
+  const line = {
+    name: 'Northern',
+    index: 0,
+    color: '#5362ff',
+    visible: true,
+    graph: new Map([
+      ['woodside-park', new Map([
+        ['north', { sample: () => ({ tangent: new T.Vector3(0, 0, -1) }) }],
+        ['south', { sample: () => ({ tangent: new T.Vector3(0, 0, 1) }) }],
+      ])],
+    ]),
+  }
+  const model = cutaway(station, [line])
+  assert.deepEqual(model.userData.platformGroups[0].numberedSides, {
+    '-1': { Southbound: ['2'] },
+    '1': { Northbound: ['1'] },
+  })
+  assert.ok(model.userData.labels.some((label) => label.text === 'Northbound · Platform 1'))
+  assert.ok(model.userData.labels.some((label) => label.text === 'Southbound · Platform 2'))
+})
 test('station model includes a distinct platform hall, concourse and access escalator', () => {
   const station = {
     id: 'central',
