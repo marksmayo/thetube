@@ -37,9 +37,12 @@ export function platformGroups(station, lines) {
   return groups
 }
 
-export function stationAccess(depth) {
-  const rise = Math.max(0, depth - 1)
-  const run = rise * Math.sqrt(3)
+export function stationAccess(depth, profile = null) {
+  const rise = Math.max(0, Number(profile?.escalatorVerticalRiseM) || depth - 1)
+  const measuredLength = Number(profile?.escalatorLengthM)
+  const run = measuredLength > rise
+    ? Math.sqrt(measuredLength ** 2 - rise ** 2)
+    : rise * Math.sqrt(3)
   const offset = 10.5
   return {
     start: new T.Vector3(0, 0, offset),
@@ -167,7 +170,7 @@ export function stationDetail(station, lines) {
   const platform = new T.Group()
   const concourse = new T.Group()
   const depth = Math.max(...active.map((line) => station.levels[line.index ?? 0][0]))
-  const access = stationAccess(depth)
+  const access = stationAccess(depth, station.escalatorProfile)
   if (station.facilities) {
     const source = station.facilities
     const lists = {
@@ -251,6 +254,56 @@ export function stationDetail(station, lines) {
     const buildIncline = (record, kind, i, total) => {
       const unit = new T.Group()
       unit.userData = { kind, name: record.name, direction: record.direction }
+      if (kind === 'escalator') {
+        const offset = (i - (total - 1) / 2) * 2.2
+        const platform = access.start.clone()
+        const ticketHall = access.end.clone()
+        platform.z += offset
+        ticketHall.z += offset
+        const rise = ticketHall.y - platform.y
+        const run = Math.hypot(ticketHall.x - platform.x, ticketHall.z - platform.z)
+        const length = platform.distanceTo(ticketHall)
+        const angle = Math.atan2(rise, run)
+        const middle = platform.clone().add(ticketHall).multiplyScalar(0.5)
+        const direction = String(record.direction ?? '').toLowerCase()
+        unit.userData.route = {
+          platform,
+          ticketHall,
+          lengthM: length,
+          verticalRiseM: rise,
+          estimated: !(Number.isFinite(Number(station.escalatorProfile?.escalatorLengthM)) &&
+            Number.isFinite(Number(station.escalatorProfile?.escalatorVerticalRiseM))),
+          source: station.escalatorProfile?.source ?? 'Estimated from station platform depth',
+          travelFrom: direction === 'down' ? 'ticketHall' : 'platform',
+          travelTo: direction === 'down' ? 'platform' : 'ticketHall',
+        }
+        const width = 1.8
+        const deck = addBox(unit, material.escalator, middle.x, middle.y, middle.z, length, 0.42, width)
+        deck.userData.part = 'deck'
+        deck.rotation.z = angle
+        const stepCount = Math.max(20, Math.ceil(length / 0.3))
+        const treads = new T.InstancedMesh(
+          new T.BoxGeometry(length / stepCount + 0.08, 0.12, width * 0.88),
+          material.escalator,
+          stepCount,
+        )
+        const transform = new T.Object3D()
+        for (let step = 0; step < stepCount; step++) {
+          const t = (step + 0.5) / stepCount
+          transform.position.copy(platform).lerp(ticketHall, t)
+          transform.rotation.z = angle
+          transform.updateMatrix()
+          treads.setMatrixAt(step, transform.matrix)
+        }
+        unit.add(treads)
+        for (const side of [-1, 1]) {
+          const rail = addBox(unit, material.gate, middle.x, middle.y + 1.15, middle.z + side * (width / 2 + 0.12), length, 0.12, 0.12)
+          rail.rotation.z = angle
+        }
+        layout.add(unit)
+        objects.push(unit)
+        return
+      }
       const hall = hallPositions[i % hallPositions.length]
       const lane = hall[1] + 11 + (i - (total - 1) / 2) * 1.8
       const run = kind === 'stairs'

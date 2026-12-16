@@ -1,7 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import * as T from 'three'
-import { mappedStationInterior, stationDetail } from './station.js'
+import { loadAppData } from './app-data.js'
+import { mappedStationInterior, stationAccess, stationDetail } from './station.js'
+
+const facilityData = JSON.parse(readFileSync(new URL('./public/station-facilities.json', import.meta.url)))
+const publicData = Object.fromEntries(
+  ['network', 'city', 'timetable', 'station-facilities', 'station-geometry', 'station-engineering'].map((name) => [
+    name,
+    JSON.parse(readFileSync(new URL('./public/' + name + '.json', import.meta.url))),
+  ]),
+)
 test('station model includes a distinct platform hall, concourse and access escalator', () => {
   const station = {
     id: 'central',
@@ -74,4 +84,78 @@ test('cutaway represents every surveyed hall, gate line, stairway, escalator, li
     ticketHalls: 2, barriers: 1, stairs: 2, escalators: 3, lifts: 1, entrances: 2,
   })
   assert.equal(model.userData.facilityObjects.length, 11)
+})
+
+test('Angel escalators span the surveyed route from platform to ticket hall in the recorded direction', () => {
+  const station = {
+    id: 'angel',
+    name: 'Angel',
+    anchors: { 7: new T.Vector3(0, -6, 0) },
+    levels: { 7: [35.6, -6, false] },
+    facilities: facilityData.stations.Angel,
+    escalatorProfile: { escalatorLengthM: 60, escalatorVerticalRiseM: 27.5 },
+  }
+  const line = {
+    index: 7,
+    name: 'Northern',
+    color: '#111111',
+    visible: true,
+    graph: new Map([['angel', new Map([['next', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }]])]]),
+  }
+  const model = stationDetail(station, [line])
+  const escalators = model.userData.facilityObjects.filter((object) => object.userData.kind === 'escalator')
+
+  assert.equal(escalators.length, 2)
+  for (const escalator of escalators) {
+    const { route } = escalator.userData
+    assert.equal(route.lengthM, 60)
+    assert.equal(route.verticalRiseM, 27.5)
+    assert.equal(route.travelFrom, 'ticketHall')
+    assert.equal(route.travelTo, 'platform')
+    assert.ok(route.platform.y < route.ticketHall.y)
+    assert.ok(Math.abs(route.platform.distanceTo(route.ticketHall) - 60) < 0.01)
+    assert.ok(Math.abs(route.ticketHall.x - model.userData.accessPath.end.x) < 0.01)
+    assert.ok(Math.abs(route.ticketHall.y - model.userData.accessPath.end.y) < 0.01)
+    assert.ok(Math.abs(route.ticketHall.z - model.userData.accessPath.end.z) <= 1.1)
+  }
+})
+
+test('every surveyed escalator spans its station access route and follows its recorded direction', async () => {
+  const { network } = await loadAppData(async (url) => ({ ok: true, json: async () => publicData[url.slice(1, -5)] }))
+  let escalatorTotal = 0
+  for (const [id, station] of Object.entries(network.stations)) {
+    station.id = id
+    const records = (station.facilities?.escalators ?? []).filter((record) => record.name && record.name !== 'None')
+    if (!records.length) continue
+    const index = Number(Object.keys(station.levels).sort((a, b) => station.levels[b][0] - station.levels[a][0])[0])
+    station.anchors = { [index]: new T.Vector3(0, station.levels[index][1], 0) }
+    const line = {
+      index,
+      name: 'Test line',
+      color: '#ffffff',
+      visible: true,
+      graph: new Map([[id, new Map([['next', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }]])]]),
+    }
+    const model = stationDetail(station, [line])
+    const objects = model.userData.facilityObjects.filter((object) => object.userData.kind === 'escalator')
+    const access = stationAccess(station.levels[index][0], station.escalatorProfile)
+    assert.equal(objects.length, records.length, station.name)
+    for (const escalator of objects) {
+      const { route } = escalator.userData
+      const record = records.find((item) => item.name === escalator.userData.name)
+      assert.ok(route, station.name + ' route')
+      assert.equal(route.estimated, !station.escalatorProfile, station.name + ' dimension confidence')
+      assert.ok(Math.abs(route.lengthM - route.platform.distanceTo(route.ticketHall)) < 0.01, station.name + ' length')
+      assert.ok(Math.abs(route.ticketHall.x - access.end.x) < 0.01, station.name + ' ticket hall x')
+      assert.ok(Math.abs(route.ticketHall.y - access.end.y) < 0.01, station.name + ' ticket hall y')
+      const deck = escalator.children.find((child) => child.userData.part === 'deck')
+      assert.ok(deck, station.name + ' deck')
+      assert.ok(Math.abs(deck.geometry.parameters.width - route.lengthM) < 0.01, station.name + ' deck length')
+      assert.ok(Math.abs(deck.rotation.z - Math.atan2(route.verticalRiseM, route.ticketHall.x - route.platform.x)) < 0.001, station.name + ' slope')
+      assert.equal(route.travelFrom, record.direction === 'Down' ? 'ticketHall' : 'platform', station.name + ' direction')
+      assert.equal(route.travelTo, record.direction === 'Down' ? 'platform' : 'ticketHall', station.name + ' direction')
+      escalatorTotal++
+    }
+  }
+  assert.ok(escalatorTotal > 200)
 })

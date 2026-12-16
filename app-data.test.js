@@ -70,6 +70,23 @@ test('published station facility records attach to stations by normalized name',
   assert.equal(result.network.stations.angel.facilities.escalators.length, 1)
 })
 
+test('station-specific measured escalator profiles attach to the matching station', async () => {
+  const network = {
+    lines: [],
+    stations: { angel: { name: 'Angel', pos: [0, 0], levels: { 7: [35.6, -6, false] } } },
+  }
+  const engineering = {
+    stations: { Angel: { escalatorLengthM: 60, escalatorVerticalRiseM: 27.5, source: 'museum' } },
+  }
+  const result = await loadAppData(async (url) =>
+    response(
+      url === '/network.json' ? network :
+        url === '/station-engineering.json' ? engineering : valid[url.slice(1, -5)],
+    ),
+  )
+  assert.deepEqual(result.network.stations.angel.escalatorProfile, engineering.stations.Angel)
+})
+
 test('facility records attach across TfL interchange naming variants', async () => {
   const network = {
     lines: [],

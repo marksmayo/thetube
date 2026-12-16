@@ -24,7 +24,7 @@ function normalizeFacilities(facilities) {
 }
 
 export async function loadAppData(fetcher = fetch) {
-  const [network, cityResult, timetableResult, facilitiesResult, geometryResult] = await Promise.all([
+  const [network, cityResult, timetableResult, facilitiesResult, geometryResult, engineeringResult] = await Promise.all([
     readJson(fetcher, 'network'),
     readJson(fetcher, 'city')
       .then((city) => {
@@ -44,6 +44,9 @@ export async function loadAppData(fetcher = fetch) {
       .then((data) => ({ data, unavailable: false }))
       .catch(() => ({ data: null, unavailable: true })),
     readJson(fetcher, 'station-geometry')
+      .then((data) => ({ data, unavailable: false }))
+      .catch(() => ({ data: null, unavailable: true })),
+    readJson(fetcher, 'station-engineering')
       .then((data) => ({ data, unavailable: false }))
       .catch(() => ({ data: null, unavailable: true })),
   ])
@@ -81,6 +84,11 @@ export async function loadAppData(fetcher = fetch) {
     station.facilities = normalizeFacilities(facilities)
     station.facilitySurveyAvailable = Boolean(facilities)
   }
+  const engineeringIndex = new Map(
+    Object.entries(engineeringResult.data?.stations ?? {}).map(([name, profile]) => [normalizeName(name), profile]),
+  )
+  for (const station of Object.values(stations))
+    station.escalatorProfile = engineeringIndex.get(normalizeName(station.name)) ?? null
   const geometryIndex = new Map(
     Object.entries(geometryResult.data?.models ?? {}).map(([name, model]) => [normalizeName(name), model]),
   )

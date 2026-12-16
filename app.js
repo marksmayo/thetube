@@ -242,8 +242,19 @@ async function start() {
         inventory.append(details)
       }
       const note = document.createElement('small')
-      note.textContent = 'TfL facility survey records. Locations and room dimensions are not supplied; 3D placement is illustrative.'
+      note.textContent = 'TfL facility survey records do not include coordinates or room dimensions; placement is illustrative. Escalator lengths are depth-based estimates unless a measured station profile is available.'
       inventory.append(note)
+      if (st.escalatorProfile?.source) {
+        const measured = document.createElement('small')
+        measured.append('Measured escalator profile: ' + st.escalatorProfile.escalatorLengthM + ' m length and ' + st.escalatorProfile.escalatorVerticalRiseM + ' m vertical rise. ')
+        const source = document.createElement('a')
+        source.href = st.escalatorProfile.source
+        source.target = '_blank'
+        source.rel = 'noreferrer'
+        source.textContent = 'View source'
+        measured.append(source)
+        inventory.append(measured)
+      }
       if (st.geometry?.features?.length) {
         const mappedFeatures = document.createElement('details')
         const mappedSummary = document.createElement('summary')

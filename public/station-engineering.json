@@ -1,0 +1,9 @@
+{
+  "stations": {
+    "Angel": {
+      "escalatorLengthM": 60,
+      "escalatorVerticalRiseM": 27.5,
+      "source": "https://library.ltmuseum.co.uk/Portal/Default/en-GB/RecordView/Index/78"
+    }
+  }
+}
