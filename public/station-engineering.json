@@ -4,6 +4,20 @@
       "escalatorLengthM": 60,
       "escalatorVerticalRiseM": 27.5,
       "source": "https://library.ltmuseum.co.uk/Portal/Default/en-GB/RecordView/Index/78"
+    },
+    "Waterloo": {
+      "source": "https://www.davros.org/rail/culg/vertical.html",
+      "ticketHallDepthsM": [7.28, 0, 0],
+      "escalatorBanks": [
+        { "name": "E1–3", "count": 3, "from": "Main underground ticket hall", "to": "West intermediate level", "fromDepthM": 7.28, "verticalRiseM": 17.16, "hallIndex": 0, "laneOffsetM": -3.3 },
+        { "name": "E4–6", "count": 3, "from": "Shell Building surface ticket hall", "to": "West intermediate level", "fromDepthM": 0, "verticalRiseM": 17.65, "hallIndex": 2, "laneOffsetM": 0 },
+        { "name": "E7–8", "count": 2, "from": "Auxiliary underground ticket hall", "to": "West intermediate level", "fromDepthM": 7.28, "verticalRiseM": 15.48, "hallIndex": 0, "laneOffsetM": 4.8 },
+        { "name": "E9–11", "count": 3, "from": "Main underground ticket hall", "to": "West intermediate level", "fromDepthM": 7.28, "verticalRiseM": 16.95, "hallIndex": 0, "laneOffsetM": 8.1 },
+        { "name": "E12–14", "count": 3, "from": "Mainline station", "to": "Main underground ticket hall", "fromDepthM": 0, "verticalRiseM": 7.28, "hallIndex": 0, "laneOffsetM": 12.1, "reversed": true },
+        { "name": "E15–18", "count": 4, "from": "Waterloo Road surface ticket hall", "to": "East intermediate level", "fromDepthM": 0, "verticalRiseM": 16.95, "hallIndex": 1, "laneOffsetM": 0 },
+        { "name": "E19–21", "count": 3, "from": "East intermediate level", "to": "Jubilee Line west end", "fromDepthM": 16.95, "verticalRiseM": 10.83, "origin": "eastIntermediate", "laneOffsetM": -3 },
+        { "name": "E22–24", "count": 3, "from": "East intermediate level", "to": "Jubilee Line east end", "fromDepthM": 16.95, "verticalRiseM": 10.83, "origin": "eastIntermediate", "laneOffsetM": 3 }
+      ]
     }
   }
 }

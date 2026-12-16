@@ -242,9 +242,9 @@ async function start() {
         inventory.append(details)
       }
       const note = document.createElement('small')
-      note.textContent = 'TfL facility survey records do not include coordinates or room dimensions; placement is illustrative. Escalator lengths are depth-based estimates unless a measured station profile is available.'
+      note.textContent = 'TfL facility survey records do not include coordinates or room dimensions; placement is illustrative. Escalator endpoints use engineering records where available; ramp lengths are estimated unless measured.'
       inventory.append(note)
-      if (st.escalatorProfile?.source) {
+      if (Number.isFinite(st.escalatorProfile?.escalatorLengthM)) {
         const measured = document.createElement('small')
         measured.append('Measured escalator profile: ' + st.escalatorProfile.escalatorLengthM + ' m length and ' + st.escalatorProfile.escalatorVerticalRiseM + ' m vertical rise. ')
         const source = document.createElement('a')
@@ -254,6 +254,17 @@ async function start() {
         source.textContent = 'View source'
         measured.append(source)
         inventory.append(measured)
+      } else if (st.escalatorProfile?.escalatorBanks?.length) {
+        const profile = document.createElement('small')
+        const count = st.escalatorProfile.escalatorBanks.reduce((sum, bank) => sum + bank.count, 0)
+        profile.append('Engineering layout: ' + st.escalatorProfile.escalatorBanks.length + ' banks / ' + count + ' escalators. Vertical rises are sourced; ramp lengths are inferred at 30°. ')
+        const source = document.createElement('a')
+        source.href = st.escalatorProfile.source
+        source.target = '_blank'
+        source.rel = 'noreferrer'
+        source.textContent = 'View source'
+        profile.append(source)
+        inventory.append(profile)
       }
       if (st.geometry?.features?.length) {
         const mappedFeatures = document.createElement('details')

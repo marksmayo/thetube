@@ -209,14 +209,15 @@ export function stationDetail(station, lines) {
       const row = Math.floor(i / columns), column = i % columns
       const x = access.end.x + (column - (columns - 1) / 2) * 18
       const z = access.start.z + (row - (Math.ceil(hallCount / columns) - 1) / 2) * 14
-      hallPositions.push([x, z])
+      const floor = access.end.y - (Number(station.escalatorProfile?.ticketHallDepthsM?.[i]) || 0)
+      hallPositions.push([x, z, floor])
       const unit = new T.Group()
       unit.userData = { kind: 'ticketHall', name: hallRecords[i]?.name ?? 'Concourse' }
-      addBox(unit, material.hall, x, access.end.y - 0.4, z, 16, 0.8, 10)
-      addBox(unit, material.roof, x, access.end.y + 3.8, z, 16, 0.35, 10)
+      addBox(unit, material.hall, x, floor - 0.4, z, 16, 0.8, 10)
+      addBox(unit, material.roof, x, floor + 3.8, z, 16, 0.35, 10)
       for (const side of [-1, 1]) {
-        addBox(unit, material.room, x + side * 7.9, access.end.y + 1.4, z, 0.2, 2.8, 10)
-        addBox(unit, material.room, x, access.end.y + 1.4, z + side * 4.9, 16, 2.8, 0.2)
+        addBox(unit, material.room, x + side * 7.9, floor + 1.4, z, 0.2, 2.8, 10)
+        addBox(unit, material.room, x, floor + 1.4, z + side * 4.9, 16, 2.8, 0.2)
       }
       layout.add(unit)
       objects.push(unit)
@@ -229,12 +230,12 @@ export function stationDetail(station, lines) {
           .slice(0, 24)
         platform.userData.labels = [...(platform.userData.labels ?? []), {
           text: shortName || 'Ticket hall ' + (i + 1),
-          pos: new T.Vector3(x, access.end.y + 5, z),
+          pos: new T.Vector3(x, floor + 5, z),
         }]
       }
     }
     const main = hallPositions[0]
-    concourse.position.set(main[0], access.end.y - 0.4, main[1])
+    concourse.position.set(main[0], main[2] - 0.4, main[1])
     concourse.userData.halls = hallRecords
 
     lists.barriers.forEach((record, i) => {
@@ -338,7 +339,70 @@ export function stationDetail(station, lines) {
       layout.add(unit)
       objects.push(unit)
     }
-    lists.escalators.forEach((record, i) => buildIncline(record, 'escalator', i, lists.escalators.length))
+    if (station.escalatorProfile?.escalatorBanks?.length) {
+      const surfaceY = access.end.y
+      for (const [bankIndex, bank] of station.escalatorProfile.escalatorBanks.entries()) {
+        const rise = Number(bank.verticalRiseM)
+        const length = rise * 2
+        const run = Math.sqrt(length ** 2 - rise ** 2)
+        const hall = hallPositions[bank.hallIndex ?? 0]
+        const z = (hall?.[1] ?? access.start.z) + (Number(bank.laneOffsetM) || 0)
+        const topX = bank.origin === 'eastIntermediate'
+          ? access.end.x - 20
+          : bank.reversed ? hall[0] + run : hall[0]
+        const topY = surfaceY - Number(bank.fromDepthM)
+        const top = new T.Vector3(topX, topY, z)
+        const bottom = new T.Vector3(topX - run, topY - rise, z)
+        const unit = new T.Group()
+        unit.userData = {
+          kind: 'escalatorBank',
+          name: bank.name,
+          count: bank.count,
+          route: {
+            from: bank.from,
+            to: bank.to,
+            top,
+            bottom,
+            lengthM: length,
+            verticalRiseM: rise,
+            estimatedLength: true,
+            source: station.escalatorProfile.source,
+          },
+        }
+        const angle = Math.atan2(rise, run)
+        const middle = top.clone().add(bottom).multiplyScalar(0.5)
+        const steps = Math.ceil(length / 0.3)
+        for (let escalatorIndex = 0; escalatorIndex < bank.count; escalatorIndex++) {
+          const lane = (escalatorIndex - (bank.count - 1) / 2) * 1.15
+          const deck = addBox(unit, material.escalator, middle.x, middle.y, middle.z + lane, length, 0.42, 0.96)
+          deck.userData.part = 'deck'
+          deck.rotation.z = angle
+          const treads = new T.InstancedMesh(
+            new T.BoxGeometry(length / steps + 0.08, 0.12, 0.82),
+            material.escalator,
+            steps,
+          )
+          const transform = new T.Object3D()
+          for (let step = 0; step < steps; step++) {
+            const t = (step + 0.5) / steps
+            transform.position.copy(bottom).lerp(top, t)
+            transform.position.z += lane
+            transform.rotation.z = angle
+            transform.updateMatrix()
+            treads.setMatrixAt(step, transform.matrix)
+          }
+          unit.add(treads)
+          for (const side of [-1, 1]) {
+            const rail = addBox(unit, material.gate, middle.x, middle.y + 1.15, middle.z + lane + side * 0.56, length, 0.12, 0.12)
+            rail.rotation.z = angle
+          }
+        }
+        layout.add(unit)
+        objects.push(unit)
+      }
+    } else {
+      lists.escalators.forEach((record, i) => buildIncline(record, 'escalator', i, lists.escalators.length))
+    }
     lists.stairs.forEach((record, i) => buildIncline(record, 'stairs', i, lists.stairs.length))
 
     lists.lifts.forEach((record, i) => {
@@ -386,6 +450,10 @@ export function stationDetail(station, lines) {
     platform.add(concourse)
     platform.userData.platformCount = active.length
     platform.userData.escalatorCount = counts.escalators
+    platform.userData.modelledEscalatorCount = station.escalatorProfile?.escalatorBanks?.reduce(
+      (sum, bank) => sum + bank.count,
+      0,
+    ) ?? counts.escalators
     platform.userData.stairCount = counts.stairs
     platform.userData.facilityCounts = counts
     platform.userData.facilityObjects = objects

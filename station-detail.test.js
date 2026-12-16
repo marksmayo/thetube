@@ -127,6 +127,7 @@ test('every surveyed escalator spans its station access route and follows its re
     station.id = id
     const records = (station.facilities?.escalators ?? []).filter((record) => record.name && record.name !== 'None')
     if (!records.length) continue
+    if (station.escalatorProfile?.escalatorBanks?.length) continue
     const index = Number(Object.keys(station.levels).sort((a, b) => station.levels[b][0] - station.levels[a][0])[0])
     station.anchors = { [index]: new T.Vector3(0, station.levels[index][1], 0) }
     const line = {
@@ -158,4 +159,45 @@ test('every surveyed escalator spans its station access route and follows its re
     }
   }
   assert.ok(escalatorTotal > 200)
+})
+
+test('Waterloo escalator banks connect their named intermediate and line levels', async () => {
+  const { network } = await loadAppData(async (url) => ({ ok: true, json: async () => publicData[url.slice(1, -5)] }))
+  const [id, station] = Object.entries(network.stations).find(([, item]) => item.name === 'Waterloo')
+  station.id = id
+  station.anchors = { 5: new T.Vector3(0, station.levels[5][1], 0) }
+  const line = {
+    index: 5,
+    name: 'Jubilee',
+    color: '#a50068',
+    visible: true,
+    graph: new Map([[id, new Map([['next', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }]])]]),
+  }
+  const model = stationDetail(station, [line])
+  const banks = model.userData.facilityObjects.filter((object) => object.userData.kind === 'escalatorBank')
+
+  assert.equal(banks.length, 8)
+  assert.equal(banks.reduce((sum, bank) => sum + bank.userData.count, 0), 24)
+  assert.equal(model.userData.modelledEscalatorCount, 24)
+  for (const bank of banks) {
+    const profile = station.escalatorProfile.escalatorBanks.find((item) => item.name === bank.userData.name)
+    assert.ok(profile, bank.userData.name + ' engineering profile')
+    assert.equal(bank.userData.count, profile.count, bank.userData.name + ' count')
+    assert.equal(bank.userData.route.from, profile.from, bank.userData.name + ' upper landing')
+    assert.equal(bank.userData.route.to, profile.to, bank.userData.name + ' lower landing')
+    assert.equal(bank.userData.route.verticalRiseM, profile.verticalRiseM, bank.userData.name + ' rise')
+    assert.ok(Math.abs(bank.userData.route.top.y - bank.userData.route.bottom.y - profile.verticalRiseM) < 0.01)
+    assert.ok(Math.abs(bank.userData.route.top.distanceTo(bank.userData.route.bottom) - bank.userData.route.lengthM) < 0.01)
+    assert.equal(bank.children.filter((child) => child.userData.part === 'deck').length, profile.count)
+  }
+  const jubileeWest = banks.find((bank) => bank.userData.name === 'E19–21')
+  assert.ok(jubileeWest)
+  assert.equal(jubileeWest.userData.route.from, 'East intermediate level')
+  assert.equal(jubileeWest.userData.route.to, 'Jubilee Line west end')
+  assert.equal(jubileeWest.userData.route.verticalRiseM, 10.83)
+  assert.equal(jubileeWest.userData.route.lengthM, 21.66)
+  assert.equal(jubileeWest.userData.route.estimatedLength, true)
+  assert.ok(jubileeWest.userData.route.top.y > jubileeWest.userData.route.bottom.y)
+  assert.ok(Math.abs(jubileeWest.userData.route.top.distanceTo(jubileeWest.userData.route.bottom) - 21.66) < 0.01)
+  assert.equal(jubileeWest.children.filter((child) => child.userData.part === 'deck').length, 3)
 })
