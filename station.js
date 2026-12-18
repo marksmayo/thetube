@@ -99,20 +99,23 @@ export function stationAccess(depth, profile = null) {
   }
 }
 
-export function passengerWalkwayRoutes(station, lines, access, frameAngle, baseY) {
+export function passengerWalkwayRoutes(station, lines, access, frameAngle, baseAnchor) {
   return lines.filter((line) => line.visible && station.anchors[line.index ?? 0]).map((line) => {
     const index = line.index ?? 0
-    const delta = station.anchors[index].y - baseY
+    const anchor = station.anchors[index]
+    const delta = anchor.y - baseAnchor.y
     const fraction = T.MathUtils.clamp(delta / Math.max(access.end.y, 1e-6), 0, 1)
     const approaches = [...(line.graph.get(station.id)?.values() ?? [])]
     const direction = platformDirection(approaches.map((edge) => edge.sample(0).tangent))
     let angle = Math.atan2(-direction.z, direction.x)
     if (Math.cos(angle) < 0) angle += Math.PI
-    const start = new T.Vector3(0, delta, 0).add(
-      new T.Vector3(0, 0, 5.7).applyAxisAngle(new T.Vector3(0, 1, 0), angle - frameAngle),
-    )
+    const stationOffset = anchor.clone().sub(baseAnchor)
+      .applyAxisAngle(new T.Vector3(0, 1, 0), -frameAngle)
+    const start = new T.Vector3(stationOffset.x, delta, stationOffset.z)
+      .add(new T.Vector3(0, 0, 5.7).applyAxisAngle(new T.Vector3(0, 1, 0), angle - frameAngle))
     const passage = access.start.clone().lerp(access.end, fraction)
-    passage.y = delta
+    const hallDepth = Number(station.escalatorProfile?.ticketHallDepthsM?.[0]) || 0
+    passage.y = access.end.y - hallDepth
     return {
       line: line.name,
       from: line.name + ' platform',
@@ -129,28 +132,32 @@ export function passengerWalkwayRoutes(station, lines, access, frameAngle, baseY
 function passengerWalkwayModel(routes) {
   const group = new T.Group()
   group.userData.kind = 'passengerWalkways'
-  const floor = new T.MeshStandardMaterial({ color: 0x287b91, emissive: 0x103541, roughness: 0.62 })
-  const wall = new T.MeshStandardMaterial({ color: 0x38536b, roughness: 0.74 })
+  const floor = new T.MeshStandardMaterial({ color: 0x34485c, roughness: 0.72 })
+  const wall = new T.MeshStandardMaterial({ color: 0x38536b, roughness: 0.74, transparent: true, opacity: 0.72 })
   const light = new T.MeshStandardMaterial({ color: 0x8cecf0, emissive: 0x2b959b, roughness: 0.3 })
   const renderedRoutes = []
   for (const route of routes) {
     const delta = route.passage.clone().sub(route.platform)
     const length = delta.length()
     if (length < 0.5) continue
-    const angle = Math.atan2(-delta.z, delta.x)
     const center = route.platform.clone().add(route.passage).multiplyScalar(0.5)
     const tunnel = new T.Group()
     tunnel.userData = { kind: 'passage', line: route.line, estimated: route.estimated, route }
     const place = (material, x, y, z, w, h, d) => {
       const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), material)
-      mesh.position.set(center.x + x, center.y + y, center.z + z)
-      mesh.rotation.y = angle
+      const axis = delta.clone().normalize()
+      const lateral = new T.Vector3(0, 0, 1).applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(1, 0, 0), axis))
+      mesh.position.copy(center).addScaledVector(axis, x).addScaledVector(lateral, z)
+      mesh.position.y += y
+      mesh.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), axis)
       tunnel.add(mesh)
+      return mesh
     }
-    place(floor, 0, -0.16, 0, length, 0.32, 3.4)
+    const floorMesh = place(floor, 0, -0.16, 0, length, 0.32, 2.6)
+    floorMesh.userData.route = route
     for (const side of [-1, 1]) {
-      place(wall, 0, 1.15, side * 1.65, length, 2.3, 0.18)
-      place(light, 0, 2.34, side * 1.25, length * 0.92, 0.08, 0.12)
+      place(wall, 0, 1.15, side * 1.25, length, 2.3, 0.18)
+      place(light, 0, 2.34, side * 0.95, length * 0.92, 0.08, 0.12)
     }
     group.add(tunnel)
     renderedRoutes.push(route)
@@ -285,7 +292,7 @@ export function stationDetail(station, lines) {
     platform.rotation.y = Math.atan2(-direction.z, direction.x)
     if (Math.cos(platform.rotation.y) < 0) platform.rotation.y += Math.PI
   }
-  const walkwayRoutes = passengerWalkwayRoutes(station, active, access, platform.rotation.y, baseAnchor?.y ?? 0)
+  const walkwayRoutes = passengerWalkwayRoutes(station, active, access, platform.rotation.y, baseAnchor ?? new T.Vector3())
   const walkways = passengerWalkwayModel(walkwayRoutes)
   platform.add(walkways)
   platform.userData.walkwayRoutes = walkways.userData.routes
@@ -360,11 +367,12 @@ export function stationDetail(station, lines) {
       const [hx, hz] = hallPositions[i % hallPositions.length]
       const unit = new T.Group()
       unit.userData = { kind: 'barrierLine', name: record.name, accessible: record.accessible === 'Yes' }
+      const hallFloor = hallPositions[i % hallPositions.length][2]
       const z = hz - 3.2 - (i % 2) * 1.4
       for (let gate = 0; gate < 5; gate++) {
         const x = hx + (gate - 2) * 1.25
-        addBox(unit, material.gate, x, access.end.y + 0.55, z, 0.12, 1.1, 0.12)
-        addBox(unit, material.gate, x + 0.45, access.end.y + 0.78, z, 0.72, 0.06, 0.12)
+        addBox(unit, material.gate, x, hallFloor + 0.55, z, 0.12, 1.1, 0.12)
+        addBox(unit, material.gate, x + 0.45, hallFloor + 0.78, z, 0.72, 0.06, 0.12)
       }
       layout.add(unit)
       objects.push(unit)
@@ -424,6 +432,7 @@ export function stationDetail(station, lines) {
         return
       }
       const hall = hallPositions[i % hallPositions.length]
+      const hallFloor = hall[2]
       const lane = hall[1] + 11 + (i - (total - 1) / 2) * 1.8
       const run = kind === 'stairs'
         ? Math.min(9, Math.max(3, (Number(record.steps) || 18) * 0.28))
@@ -432,7 +441,7 @@ export function stationDetail(station, lines) {
         ? Math.min(4.2, Math.max(2.2, (Number(record.steps) || 18) * 0.17))
         : 5.2
       const angle = Math.atan2(rise, run)
-      const middle = new T.Vector3(hall[0], access.end.y - rise / 2, lane)
+      const middle = new T.Vector3(hall[0], hallFloor - rise / 2, lane)
       const width = kind === 'stairs' ? 1.45 : 1.8
       const deck = addBox(unit, kind === 'stairs' ? material.stairs : material.escalator, middle.x, middle.y, middle.z, run, 0.42, width)
       deck.rotation.z = angle
@@ -441,6 +450,7 @@ export function stationDetail(station, lines) {
         : 20
       const treads = new T.InstancedMesh(new T.BoxGeometry(run / stepCount + 0.08, 0.12, width * 0.88),
         kind === 'stairs' ? material.stairs : material.escalator, stepCount)
+      treads.userData.part = 'treads'
       const transform = new T.Object3D()
       for (let step = 0; step < stepCount; step++) {
         const t = (step + 0.5) / stepCount
@@ -543,8 +553,9 @@ export function stationDetail(station, lines) {
       const [hx, hz] = hallPositions[i % hallPositions.length]
       const x = hx + (i % 2 ? -10 : 10)
       const z = hz + (Math.floor(i / 2) - (Math.ceil(lists.entrances.length / 2) - 0.5)) * 2.4
-      for (const side of [-1, 1]) addBox(unit, material.entrance, x + side * 1.1, access.end.y + 1.4, z, 0.18, 2.8, 0.18)
-      addBox(unit, material.entrance, x, access.end.y + 2.7, z, 2.4, 0.18, 0.18)
+      const hallFloor = hallPositions[i % hallPositions.length][2]
+      for (const side of [-1, 1]) addBox(unit, material.entrance, x + side * 1.1, hallFloor + 1.4, z, 0.18, 2.8, 0.18)
+      addBox(unit, material.entrance, x, hallFloor + 2.7, z, 2.4, 0.18, 0.18)
       layout.add(unit)
       objects.push(unit)
     })
@@ -558,9 +569,10 @@ export function stationDetail(station, lines) {
       unit.userData = { kind: 'room', name: record.name || record.location, roomType: record.type }
       const [hx, hz] = hallPositions[i % hallPositions.length]
       const x = hx - 4 + (i % 3) * 3.5, z = hz + 1.5
-      addBox(unit, material.room, x, access.end.y + 0.25, z, 3, 0.5, 3)
-      for (const side of [-1, 1]) addBox(unit, material.room, x + side * 1.4, access.end.y + 1.6, z, 0.2, 2.5, 3)
-      addBox(unit, material.room, x, access.end.y + 1.6, z + 1.4, 3, 2.5, 0.2)
+      const hallFloor = hallPositions[i % hallPositions.length][2]
+      addBox(unit, material.room, x, hallFloor + 0.25, z, 3, 0.5, 3)
+      for (const side of [-1, 1]) addBox(unit, material.room, x + side * 1.4, hallFloor + 1.6, z, 0.2, 2.5, 3)
+      addBox(unit, material.room, x, hallFloor + 1.6, z + 1.4, 3, 2.5, 0.2)
       layout.add(unit)
       objects.push(unit)
     })

@@ -81,6 +81,13 @@ test('TfL public platform feed covers East Putney, Waterloo and Piccadilly Circu
   assert.ok(piccadillyCircus.some((item) => item.lineId === 'piccadilly' && item.direction === 'Westbound' && item.number === '4'))
 })
 
+test('Waterloo ticket gate inventory is not misread as a fourth ticket hall', async () => {
+  const { network } = await loadAppData(async (url) => ({ ok: true, json: async () => publicData[url.slice(1, -5)] }))
+  const station = Object.values(network.stations).find((item) => item.name === 'Waterloo')
+  assert.equal(station.facilities.ticketHalls.length, 3)
+  assert.ok(station.facilities.barriers.some((item) => /ticket gate.*bakerloo/i.test(item.name)))
+})
+
 test('surveyed northbound and southbound platform numbers label their matching tracks', () => {
   const station = {
     id: 'woodside-park',
@@ -148,7 +155,7 @@ test('station access and facility layout rotate to follow its actual platform he
 test('Waterloo style multilevel stations connect every platform to the shared passenger passage', () => {
   const station = {
     id: 'waterloo', name: 'Waterloo', anchors: {
-      0: new T.Vector3(0, -10, 0), 1: new T.Vector3(0, -20, 0),
+      0: new T.Vector3(0, -10, 12), 1: new T.Vector3(15, -20, 0),
     }, levels: { 0: [12, -10, false], 1: [22, -20, false] },
   }
   const line = (index, name, tangent) => ({ index, name, color: '#ffffff', visible: true,
@@ -157,11 +164,45 @@ test('Waterloo style multilevel stations connect every platform to the shared pa
   const routes = model.userData.walkwayRoutes
   assert.equal(routes.length, 2)
   assert.deepEqual(routes.map((route) => route.line), ['Bakerloo', 'Jubilee'])
+  assert.ok(routes[0].platform.distanceTo(routes[1].platform) > 10, 'walkways start from their own mapped line anchors')
   for (const route of routes) {
     assert.ok(route.platform.distanceTo(route.passage) > 0)
     assert.equal(route.estimated, true)
     assert.ok(route.passage.distanceTo(route.access) < 1e-8)
   }
+  const walkways = model.children.find((child) => child.userData.kind === 'passengerWalkways')
+  assert.equal(walkways.children.length, routes.length)
+  for (const passage of walkways.children) {
+    const floor = passage.children[0]
+    const direction = new T.Vector3(1, 0, 0).applyQuaternion(floor.quaternion)
+    const routeDirection = floor.userData.route.passage.clone().sub(floor.userData.route.platform).normalize()
+    assert.ok(direction.dot(routeDirection) > 0.999)
+    assert.equal(floor.geometry.parameters.depth, 2.6)
+  }
+})
+
+test('Waterloo passages reach the surveyed ticket hall level and station fixtures rest on that floor', () => {
+  const station = {
+    id: 'waterloo', name: 'Waterloo', anchors: { 0: new T.Vector3(0, -20, 0) },
+    levels: { 0: [30, -20, false] },
+    escalatorProfile: { ticketHallDepthsM: [7.28] },
+    facilities: {
+      ticketHalls: [{ name: 'Main underground ticket hall' }],
+      barriers: [{ name: 'Main ticket gates' }],
+      entrances: [{ name: 'Main concourse entrance' }],
+    },
+  }
+  const line = {
+    index: 0, name: 'Jubilee', color: '#a50068', visible: true,
+    graph: new Map([['waterloo', new Map([['next', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }]])]]),
+  }
+  const model = stationDetail(station, [line])
+  const expectedHallFloor = model.userData.accessPath.end.y - 7.28
+  assert.equal(model.userData.walkwayRoutes[0].passage.y, expectedHallFloor)
+  const barrier = model.userData.facilityObjects.find((object) => object.userData.kind === 'barrierLine')
+  const entrance = model.userData.facilityObjects.find((object) => object.userData.kind === 'entrance')
+  assert.ok(Math.abs(barrier.children[0].position.y - (expectedHallFloor + 0.55)) < 1e-9)
+  assert.ok(Math.abs(entrance.children[0].position.y - (expectedHallFloor + 1.4)) < 1e-9)
 })
 
 test('mapped station interior renders sourced room, passage, stairs, lift, gate and entrance geometry', () => {

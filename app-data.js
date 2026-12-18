@@ -17,7 +17,7 @@ function normalizeFacilities(facilities) {
   const ticketHalls = []
   const barriers = [...(facilities.barriers ?? [])]
   for (const item of facilities.ticketHalls ?? []) {
-    if ((item.type ?? '').toLowerCase().includes('barrier')) barriers.push(item)
+    if ((item.type ?? '').toLowerCase().includes('barrier') || /ticket\s+gate/i.test(item.name ?? '')) barriers.push(item)
     else ticketHalls.push(item)
   }
   return { ...facilities, ticketHalls, barriers }

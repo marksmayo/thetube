@@ -169,6 +169,21 @@ test('barrier-only survey entries are modeled as gates rather than ticket halls'
   assert.equal(result.network.stations.example.facilities.barriers[0].name, 'Oyster readers')
 })
 
+test('a ticket hall record named for ticket gates is rendered as a gate line', async () => {
+  const facilities = {
+    stations: { Example: {
+      ticketHalls: [{ name: "Ticket Gate's for Bakerloo line", type: 'Ticket Office' }],
+      barriers: [], stairs: [], escalators: [], lifts: [], entrances: [], rooms: [], amenities: [],
+    } },
+  }
+  const network = { lines: [], stations: { example: { name: 'Example', pos: [0, 0], levels: { 0: [10, 0, false] } } } }
+  const result = await loadAppData(async (url) =>
+    response(url === '/network.json' ? network : url === '/station-facilities.json' ? facilities : valid[url.slice(1, -5)]),
+  )
+  assert.deepEqual(result.network.stations.example.facilities.ticketHalls, [])
+  assert.equal(result.network.stations.example.facilities.barriers[0].name, "Ticket Gate's for Bakerloo line")
+})
+
 test('terrain surface data is optional and attached when available', async () => {
   const network = { lines: [], stations: { a: { name: 'A', pos: [0, 0], levels: { 0: [1, 0, false] } } } }
   const terrain = { minX: 0, minZ: 0, spacingM: 250, columns: 2, rows: 2, elevations: [1, 2, 3, 4] }
