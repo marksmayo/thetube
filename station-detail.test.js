@@ -157,6 +157,7 @@ test('Waterloo style multilevel stations connect every platform to the shared pa
     id: 'waterloo', name: 'Waterloo', anchors: {
       0: new T.Vector3(0, -10, 12), 1: new T.Vector3(15, -20, 0),
     }, levels: { 0: [12, -10, false], 1: [22, -20, false] },
+    facilities: { ticketHalls: [{ name: 'Main Hall' }, { name: 'Waterloo Road' }, { name: 'York Road' }] },
   }
   const line = (index, name, tangent) => ({ index, name, color: '#ffffff', visible: true,
     graph: new Map([['waterloo', new Map([['next', { sample: () => ({ tangent }) }]])]]) })
@@ -169,6 +170,8 @@ test('Waterloo style multilevel stations connect every platform to the shared pa
     assert.ok(route.platform.distanceTo(route.passage) > 0)
     assert.equal(route.estimated, true)
     assert.ok(route.passage.distanceTo(route.access) < 1e-8)
+    assert.ok(Math.abs(route.access.x - (model.userData.accessPath.end.x - 9)) < 1e-9)
+    assert.ok(Math.abs(route.access.z - (model.userData.accessPath.start.z - 7)) < 1e-9)
   }
   const walkways = model.children.find((child) => child.userData.kind === 'passengerWalkways')
   assert.equal(walkways.children.length, routes.length)

@@ -104,7 +104,6 @@ export function passengerWalkwayRoutes(station, lines, access, frameAngle, baseA
     const index = line.index ?? 0
     const anchor = station.anchors[index]
     const delta = anchor.y - baseAnchor.y
-    const fraction = T.MathUtils.clamp(delta / Math.max(access.end.y, 1e-6), 0, 1)
     const approaches = [...(line.graph.get(station.id)?.values() ?? [])]
     const direction = platformDirection(approaches.map((edge) => edge.sample(0).tangent))
     let angle = Math.atan2(-direction.z, direction.x)
@@ -113,9 +112,16 @@ export function passengerWalkwayRoutes(station, lines, access, frameAngle, baseA
       .applyAxisAngle(new T.Vector3(0, 1, 0), -frameAngle)
     const start = new T.Vector3(stationOffset.x, delta, stationOffset.z)
       .add(new T.Vector3(0, 0, 5.7).applyAxisAngle(new T.Vector3(0, 1, 0), angle - frameAngle))
-    const passage = access.start.clone().lerp(access.end, fraction)
+    const halls = (station.facilities?.ticketHalls ?? []).filter((item) => item.name && item.name !== 'None')
+    const hallCount = Math.max(1, halls.length)
+    const columns = Math.ceil(Math.sqrt(hallCount))
+    const rows = Math.ceil(hallCount / columns)
     const hallDepth = Number(station.escalatorProfile?.ticketHallDepthsM?.[0]) || 0
-    passage.y = access.end.y - hallDepth
+    const passage = new T.Vector3(
+      access.end.x - ((columns - 1) / 2) * 18,
+      access.end.y - hallDepth,
+      access.start.z - ((rows - 1) / 2) * 14,
+    )
     return {
       line: line.name,
       from: line.name + ' platform',
@@ -314,7 +320,8 @@ export function stationDetail(station, lines) {
       roof: new T.MeshStandardMaterial({ color: 0x176bae, roughness: 0.6, side: T.DoubleSide }),
       gate: new T.MeshStandardMaterial({ color: 0xe9bc4a, metalness: 0.25, roughness: 0.4 }),
       stairs: new T.MeshStandardMaterial({ color: 0xd4deeb, roughness: 0.6 }),
-      escalator: new T.MeshStandardMaterial({ color: 0x43c5d4, roughness: 0.52 }),
+      escalator: new T.MeshStandardMaterial({ color: 0x52768b, roughness: 0.62 }),
+      handrail: new T.MeshStandardMaterial({ color: 0x91a4b8, metalness: 0.2, roughness: 0.55 }),
       lift: new T.MeshStandardMaterial({ color: 0x65d3c5, transparent: true, opacity: 0.75, roughness: 0.25 }),
       entrance: new T.MeshStandardMaterial({ color: 0x63ddb5, roughness: 0.5 }),
       room: new T.MeshStandardMaterial({ color: 0x586b81, roughness: 0.78 }),
@@ -424,7 +431,7 @@ export function stationDetail(station, lines) {
         }
         unit.add(treads)
         for (const side of [-1, 1]) {
-          const rail = addBox(unit, material.gate, middle.x, middle.y + 1.15, middle.z + side * (width / 2 + 0.12), length, 0.12, 0.12)
+          const rail = addBox(unit, material.handrail, middle.x, middle.y + 1.15, middle.z + side * (width / 2 + 0.12), length, 0.08, 0.08)
           rail.rotation.z = angle
         }
         layout.add(unit)
@@ -461,7 +468,7 @@ export function stationDetail(station, lines) {
       }
       unit.add(treads)
       for (const side of [-1, 1]) {
-        const rail = addBox(unit, material.gate, middle.x, middle.y + 1.15, lane + side * (width / 2 + 0.12), run, 0.12, 0.12)
+        const rail = addBox(unit, material.handrail, middle.x, middle.y + 1.15, lane + side * (width / 2 + 0.12), run, 0.08, 0.08)
         rail.rotation.z = angle
       }
       layout.add(unit)
@@ -521,7 +528,7 @@ export function stationDetail(station, lines) {
           }
           unit.add(treads)
           for (const side of [-1, 1]) {
-            const rail = addBox(unit, material.gate, middle.x, middle.y + 1.15, middle.z + lane + side * 0.56, length, 0.12, 0.12)
+            const rail = addBox(unit, material.handrail, middle.x, middle.y + 1.15, middle.z + lane + side * 0.56, length, 0.08, 0.08)
             rail.rotation.z = angle
           }
         }
