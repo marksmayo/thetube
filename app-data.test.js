@@ -178,3 +178,13 @@ test('terrain surface data is optional and attached when available', async () =>
   assert.equal(absent.terrain, null)
   assert.equal(absent.terrainUnavailable, true)
 })
+
+test('verified track switch records attach to the application data and fail soft when absent', async () => {
+  const network = { lines: [], stations: { a: { name: 'A', pos: [0, 0], levels: { 0: [1, 0, false] } } } }
+  const junctionData = { records: [{ id: 'switch-1', lineId: 'central', branches: [[0, 0], [1, 1], [2, 2]] }] }
+  const loaded = await loadAppData(async (url) => response(url === '/network.json' ? network : url === '/track-junctions.json' ? junctionData : valid[url.slice(1, -5)]))
+  assert.deepEqual(loaded.junctions, junctionData.records)
+  const missing = await loadAppData(async (url) => url === '/network.json' ? response(network) : response(null, false, 404))
+  assert.deepEqual(missing.junctions, [])
+  assert.equal(missing.junctionsUnavailable, true)
+})

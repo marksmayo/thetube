@@ -24,7 +24,7 @@ function normalizeFacilities(facilities) {
 }
 
 export async function loadAppData(fetcher = fetch) {
-  const [network, cityResult, timetableResult, facilitiesResult, geometryResult, engineeringResult, platformsResult, terrainResult] = await Promise.all([
+  const [network, cityResult, timetableResult, facilitiesResult, geometryResult, engineeringResult, platformsResult, terrainResult, junctionsResult] = await Promise.all([
     readJson(fetcher, 'network'),
     readJson(fetcher, 'city')
       .then((city) => {
@@ -55,6 +55,9 @@ export async function loadAppData(fetcher = fetch) {
     readJson(fetcher, 'terrain')
       .then((data) => ({ data, unavailable: false }))
       .catch(() => ({ data: null, unavailable: true })),
+    readJson(fetcher, 'track-junctions')
+      .then((data) => ({ data: Array.isArray(data.records) ? data.records : [], unavailable: false }))
+      .catch(() => ({ data: [], unavailable: true })),
   ])
   if (!Array.isArray(network.lines) || !network.stations || typeof network.stations !== 'object')
     throw new Error('Network data has an invalid format')
@@ -126,6 +129,8 @@ export async function loadAppData(fetcher = fetch) {
     city: cityResult.city,
     terrain: terrainResult.data,
     terrainUnavailable: terrainResult.unavailable,
+    junctions: junctionsResult.data,
+    junctionsUnavailable: junctionsResult.unavailable,
     cityUnavailable: cityResult.unavailable,
     timetableUnavailable: timetableResult.unavailable,
     facilitiesUnavailable: facilitiesResult.unavailable,

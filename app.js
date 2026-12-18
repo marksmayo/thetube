@@ -69,6 +69,7 @@ async function start() {
     network,
     city,
     terrain,
+    junctions,
     timetable: schedule,
     cityUnavailable,
     timetableUnavailable,
@@ -84,7 +85,7 @@ async function start() {
     quality.estimatedSegments + ' links use approximate geometry where the source track does not join station coordinates. ' +
     quality.estimatedDepths + ' platform depths are marked approximate with ≈.'
   const { lines, stations } = network
-  const scene = createScene(network, city, el, terrain)
+  const scene = createScene(network, city, el, terrain, junctions)
   el.confidence.onchange = () => (el.confidenceLegend.hidden = !el.confidence.checked)
   const timetable = service(schedule, lines, stations)
   const time = { ...localTime(), live: true }

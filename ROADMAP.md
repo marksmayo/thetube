@@ -166,6 +166,13 @@ Prioritise five releases, each delivering a distinctly better experience.
 | v0.5 — Digital London | Context | Buildings, landmarks, Thames, geology, interactive cutaways. |
 | v1.0 — Time machine | Discovery | Historical timeline, journey playback, cinematic tours and additional networks. |
 
+## Current engineering progress
+
+- **Surface elevation:** 35,391 NASA SRTM samples, resampled to a 250 m map grid.
+- **Track junctions:** 15 OSM switch nodes with at least three connected, line-matched Underground track branches are shown in close-up. Coverage of crossovers and flying junctions is still incomplete.
+- **Station interiors:** mapped OSM rooms, passages, stairs, lifts and entrances render where available. Other passage connections remain schematic until station-level route coordinates are available.
+- **Station camera:** station cutaways now focus on their model bounds and zoom closer while accounting for viewport shape.
+
 ## The five stations to model first
 
 | Station | Why |

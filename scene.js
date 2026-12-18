@@ -10,6 +10,7 @@ import { cutaway } from './station.js'
 import { networkConfidence, normalizeTrackSegment } from './network-data.js'
 import { directionalTrackOffsets, stationTrackSeparation } from './track-lanes.js'
 import { stationCameraDistance } from './camera-framing.js'
+import { junctionsForSegment } from './junctions.js'
 import { terrainGeometry } from './terrain.js'
 
 const V = T.Vector3
@@ -152,7 +153,7 @@ function platformAnchors(line, stations) {
   }
 }
 
-export function createScene(network, city, elements, terrain = null) {
+export function createScene(network, city, elements, terrain = null, junctions = []) {
   const { lines, stations } = network
   const quality = networkConfidence(network)
   const estimatedSegments = new Set(quality.estimatedSegments.map(({ lineIndex, from, to }) =>
@@ -215,6 +216,10 @@ export function createScene(network, city, elements, terrain = null) {
     depthWrite: false,
   })
   networkGroup.add(confidenceGroup)
+  const junctionVisuals = []
+  const junctionMarkerGeometry = new T.BoxGeometry(5, 0.35, 1.1)
+  const junctionMarkerMaterial = new T.MeshStandardMaterial({ color: 0xf2c05c, emissive: 0x49320d, roughness: 0.48 })
+  const junctionRailMaterial = new T.MeshStandardMaterial({ color: 0xc5d4e5, metalness: 0.45, roughness: 0.4 })
   // Retain a legible minimum rail diameter at city scale without inflating
   // the horizontal track coordinates or the actual vertical profile.
   function railMaterial(color, halo = false) {
@@ -263,11 +268,15 @@ export function createScene(network, city, elements, terrain = null) {
   })
   function rebuild() {
     tunnels.clear()
+    junctionVisuals.length = 0
     for (const item of confidenceGroup.children) item.geometry?.dispose()
     confidenceGroup.clear()
     for (const line of lines) {
       if (line.mesh) {
         networkGroup.remove(line.mesh)
+        line.mesh.traverse((obj) => {
+          if (obj.userData.kind === 'switchBranch') obj.geometry.dispose()
+        })
         line.mesh.geometry.dispose()
       }
       const geometries = []
@@ -371,6 +380,38 @@ export function createScene(network, city, elements, terrain = null) {
       if (geometries.length) {
         line.mesh = new T.Mesh(mergeGeometries(geometries), line.material)
         line.mesh.add(new T.Mesh(line.mesh.geometry, line.halo))
+        const switchGroup = new T.Group()
+        switchGroup.visible = false
+        for (const junction of line.segments.flatMap(([a, b, points]) => {
+          const link = line.graph.get(a)?.get(b)
+          return link ? junctionsForSegment(junctions, line.id, a, b).map((record) => ({ record, link })) : []
+        })) {
+          const { record, link } = junction
+          if (!Array.isArray(record.branches) || record.branches.length < 3) continue
+          const sample = link.sample(record.progress)
+          const start = sample.center.clone()
+          const angle = Math.atan2(-sample.tangent.z, sample.tangent.x)
+          const marker = new T.Mesh(junctionMarkerGeometry, junctionMarkerMaterial)
+          marker.position.copy(start).add(new V(0, 0.25, 0))
+          marker.rotation.y = angle
+          marker.userData = { kind: 'trackSwitch', source: record.source, switchId: record.id }
+          switchGroup.add(marker)
+          for (const [x, z] of record.branches) {
+            const end = start.clone().add(new V(x - record.position[0], 0, z - record.position[1]))
+            const vector = end.clone().sub(start)
+            if (vector.length() < 2) continue
+            const rail = new T.Mesh(
+              new T.TubeGeometry(new T.LineCurve3(start, end), 6, 0.2, 5, false),
+              junctionRailMaterial,
+            )
+            rail.userData = { kind: 'switchBranch', source: record.source, switchId: record.id }
+            switchGroup.add(rail)
+          }
+        }
+        if (switchGroup.children.length) {
+          line.mesh.add(switchGroup)
+          junctionVisuals.push(switchGroup)
+        }
         networkGroup.add(line.mesh)
       } else line.mesh = null
     }
@@ -648,6 +689,8 @@ export function createScene(network, city, elements, terrain = null) {
     const count = drawTrains(active, seconds, unit)
     for (const part of parts) part.instanceMatrix.needsUpdate = true
     renderer.render(scene, camera)
+    const showJunctions = camera.position.distanceTo(controls.target) < 6000
+    for (const junction of junctionVisuals) junction.visible = showJunctions
     elements.north.style.transform = 'rotate(' + controls.getAzimuthalAngle() + 'rad)'
     const metres =
       [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((m) => m / unit >= 52) ?? 10000
