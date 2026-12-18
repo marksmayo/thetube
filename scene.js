@@ -9,6 +9,7 @@ import { buildTunnelSection } from './tunnel.js'
 import { cutaway } from './station.js'
 import { networkConfidence, normalizeTrackSegment } from './network-data.js'
 import { directionalTrackOffsets, stationTrackSeparation } from './track-lanes.js'
+import { stationCameraDistance } from './camera-framing.js'
 import { terrainGeometry } from './terrain.js'
 
 const V = T.Vector3
@@ -714,7 +715,7 @@ export function createScene(network, city, elements, terrain = null) {
     point.y *= factor
     const shift = innerWidth > 720 ? 0.11 : 0
     if (detail) {
-      const d = Math.max(252, 250 / camera.aspect)
+      const d = stationCameraDistance(camera.aspect, model.userData.cameraBounds, camera.fov)
       const angle = model.userData.angle
       fly(
         model.userData.target

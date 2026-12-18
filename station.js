@@ -723,6 +723,8 @@ export function cutaway(station, lines) {
     if (depth > maxDepth) {
       maxDepth = depth
       deep = local
+      group.userData.angle = local.rotation.y - 0.52
+      group.userData.target = anchor.clone()
     }
     for (const side of [-1, 1]) {
       const index = side < 0 ? 0 : 1
@@ -801,5 +803,11 @@ export function cutaway(station, lines) {
   }
   if (station.geometry?.features?.some((feature) => ['room', 'corridor', 'stairs', 'lift', 'gates', 'entrance'].includes(feature.kind)))
     group.add(mappedStationInterior(station))
+  group.updateMatrixWorld(true)
+  const bounds = new T.Box3().setFromObject(group)
+  if (!bounds.isEmpty()) {
+    group.userData.target = bounds.getCenter(new T.Vector3())
+    group.userData.cameraBounds = bounds.getSize(new T.Vector3()).toArray()
+  }
   return group
 }

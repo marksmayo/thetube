@@ -211,13 +211,17 @@ test('Canary Wharf models one island platform between the Jubilee tracks', () =>
     const platformEdge = side * (layout.platformWidth / 2)
     assert.ok(Math.abs(Math.abs(trackInnerEdge - platformEdge) - layout.clearance) < 1e-9)
   }
-  const station = { id: 'canary', name: 'Canary Wharf', anchors: { 5: new T.Vector3() }, levels: { 5: [18.6, -10, false] } }
-  const line = { index: 5, name: 'Jubilee', color: '#a50068', visible: true,
+  const station = { id: 'canary', name: 'Canary Wharf', anchors: { 5: new T.Vector3() }, levels: { 5: [18.6, -10, false] },
+    platforms: [{ lineId: 'jubilee', direction: 'Eastbound', number: '1' }] }
+  const line = { id: 'jubilee', index: 5, name: 'Jubilee', color: '#a50068', visible: true,
     graph: new Map([['canary', new Map([
       ['west', { sample: () => ({ tangent: new T.Vector3(-1, 0, 0) }) }],
       ['east', { sample: () => ({ tangent: new T.Vector3(1, 0, 0) }) }],
     ])]]) }
-  assert.equal(cutaway(station, [line]).userData.platformGroups[0].layout.island, true)
+  const model = cutaway(station, [line])
+  assert.equal(model.userData.platformGroups[0].layout.island, true)
+  assert.ok(model.userData.target?.toArray().every(Number.isFinite))
+  assert.ok(model.userData.cameraBounds?.every((value) => value > 0))
 })
 
 test('cutaway represents every surveyed hall, gate line, stairway, escalator, lift and entrance', () => {
